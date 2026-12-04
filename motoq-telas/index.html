@@ -1,0 +1,623 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>App Motoqueiro (teste)</title>
+<meta name="theme-color" content="#0F4D3F">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Motoq Teste">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icone-apple.png">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Semi+Condensed:wght@600;700&display=swap" rel="stylesheet">
+<style>
+:root{--verde:#0F4D3F;--fundo:#F1F5F4;--tinta:#12201C;--suave:#4E605A;--linha:#D8E2DF;--ambar:#F2B63D}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--fundo);color:var(--tinta);font-family:Barlow,system-ui,sans-serif;font-size:16px}
+h1,h2,h3{font-family:'Barlow Semi Condensed',Barlow,sans-serif;margin:0}
+h2{font-size:20px}
+button,input,select,textarea{font-family:inherit;font-size:16px;color:var(--tinta)}
+button{cursor:pointer}
+button:disabled{cursor:default}
+:focus-visible{outline:3px solid var(--ambar);outline-offset:2px}
+.login{min-height:100vh;display:flex;flex-wrap:wrap;background:var(--verde)}
+.capa{flex:1 1 340px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:28px 24px;color:#fff;text-align:center}
+.capa svg{width:100%;max-width:330px;height:auto}
+.capa h1{font-size:36px;line-height:1.05}
+.capa p{margin:0;color:#CDE5DD}
+.entrada{flex:1 1 340px;display:flex;align-items:center;justify-content:center;background:#fff;border-radius:24px 24px 0 0;padding:24px}
+.entrada form{width:100%;max-width:340px;display:flex;flex-direction:column;gap:12px}
+label{display:flex;flex-direction:column;gap:5px;font-size:14px;font-weight:600;color:var(--suave)}
+input,select,textarea{width:100%;min-height:48px;border-radius:12px;border:1px solid #B9C8C3;background:#fff;padding:0 14px;font-weight:600}
+textarea{padding:12px 14px;font-weight:400}
+input:disabled{background:#E9EFED}
+.marcar{flex-direction:row;align-items:center;gap:10px;min-height:44px}
+.marcar input{width:20px;min-height:20px;height:20px;accent-color:var(--verde)}
+.principal{min-height:52px;border:0;border-radius:12px;background:var(--verde);color:#fff;font-weight:600;padding:0 24px}
+.principal:disabled{opacity:.6}
+.contorno{min-height:44px;border-radius:12px;border:1px solid #B9C8C3;background:#fff;padding:0 14px;font-weight:600}
+header{position:sticky;top:0;z-index:5;background:var(--verde);color:#fff;padding:calc(10px + env(safe-area-inset-top)) 16px 10px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+header .quem{flex:1;min-width:0}
+header h1{font-size:19px;line-height:1.15}
+header small{color:#CDE5DD}
+header button{min-height:40px;border-radius:10px;border:1px solid #CDE5DD;background:transparent;color:#fff;padding:0 9px;font-size:14px;font-weight:600}
+header button[aria-current=page]{background:#fff;color:var(--verde)}
+.faixa{background:#FFF1D6;color:#6E4200;padding:9px 16px;font-size:14px;font-weight:600}
+main{max-width:760px;margin:0 auto;padding:14px 16px 48px;display:flex;flex-direction:column;gap:12px}
+main.largo{max-width:1200px}
+.bloco{background:#fff;border:1px solid var(--linha);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:12px}
+.grade{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px}
+.aviso{font-size:14px;color:#6E4200;background:#FFF1D6;border-radius:10px;padding:10px}
+.erro{font-size:14px;color:#8A1C12;background:#FBE3E0;border-radius:10px;padding:10px}
+.parada{display:flex;gap:12px}
+.trilho{width:34px;display:flex;flex-direction:column;align-items:center}
+.trilho span{width:34px;height:34px;margin-top:15px;border-radius:50%;border:3px solid var(--verde);background:#fff;color:var(--verde);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:14px;flex:none}
+.trilho span.feito{background:var(--verde);color:#fff}
+.trilho i{flex:1;width:3px;background:#A9C6BC}
+.parada>button{flex:1;margin-bottom:10px;min-height:64px;display:flex;align-items:center;gap:12px;text-align:left;background:#fff;border:1px solid var(--linha);border-radius:14px;padding:12px 14px;font:600 20px 'Barlow Semi Condensed',Barlow,sans-serif}
+.parada>button em{margin-left:auto;font:600 12px Barlow,sans-serif;font-style:normal;border-radius:20px;padding:5px 10px;background:#E9EFED;color:#3F504B}
+.parada>button em.fila{background:#FFF1D6;color:#6E4200}
+.parada>button em.ok{background:#DDF2E7;color:#0B5737}
+.parada>button em.falha{background:#FBE3E0;color:#8A1C12}
+.parada>button em.trava{background:#FFF1D6;color:#6E4200}
+.parada>button:disabled{color:var(--tinta)}
+.chips{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.chips button{min-height:48px;border-radius:12px;border:1px solid #B9C8C3;background:#fff;font-size:14px;font-weight:600}
+.chips button[aria-pressed=true]{background:var(--tinta);color:#fff}
+.insumo{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid #E3EAE8}
+.insumo b{flex:1;font-weight:500}
+.insumo output{width:34px;text-align:center;font:700 22px 'Barlow Semi Condensed',sans-serif}
+.insumo button{width:44px;height:44px;border-radius:12px;border:1px solid #B9C8C3;background:#fff;font-size:22px}
+.insumo button.mais{border:0;background:var(--verde);color:#fff}
+.total{display:flex;justify-content:space-between;align-items:center;gap:10px;background:var(--fundo);border-radius:12px;padding:12px 14px}
+.total strong{font-size:22px;white-space:nowrap}
+.selo{align-self:flex-start;border-radius:20px;padding:5px 12px;font-size:12px;font-weight:700}
+.foto{position:relative;min-height:84px;border-radius:12px;border:2px dashed #A9B6B1;background:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;text-align:center;padding:8px;font-size:14px;overflow:hidden;color:var(--tinta)}
+.foto input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
+.foto:focus-within{outline:3px solid var(--ambar)}
+.foto.pronta{border:1px solid #0F6B45;background:#DDF2E7;color:#0B5737}
+.foto img{height:48px;border-radius:6px}
+.foto small{font-weight:400}
+.rolagem{overflow-x:auto;background:#fff;border:1px solid var(--linha);border-radius:14px}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:left;padding:9px 10px;border-bottom:1px solid #E3EAE8;white-space:nowrap}
+th{color:var(--suave)}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+td.obs{white-space:normal;min-width:160px}
+a{color:var(--verde);font-weight:600}
+</style>
+</head>
+<body>
+<div id="app"></div>
+
+<template id="moto"><svg viewBox="0 0 320 190" role="img" aria-label="Motoqueiro levando a caixa térmica do laboratório">
+<path d="M8 176H312" stroke="#7FB8A6" stroke-width="4" stroke-linecap="round" stroke-dasharray="22 14"/>
+<g fill="none" stroke="#FFFFFF" stroke-width="9"><circle cx="72" cy="142" r="28"/><circle cx="246" cy="142" r="28"/></g>
+<g fill="#7FB8A6"><circle cx="72" cy="142" r="7"/><circle cx="246" cy="142" r="7"/></g>
+<path d="M72 142L104 112H168Q182 96 206 100L224 118L192 144H122Z" fill="#E8F3EF"/>
+<path d="M246 142L212 80M200 80H220" stroke="#FFFFFF" stroke-width="7" stroke-linecap="round" fill="none"/>
+<rect x="40" y="60" width="66" height="50" rx="8" fill="#F2B63D"/><rect x="40" y="60" width="66" height="13" rx="6" fill="#D99A1F"/>
+<rect x="66" y="80" width="14" height="23" rx="7" fill="#FFFFFF"/><rect x="66" y="92" width="14" height="11" rx="5" fill="#C8362F"/><rect x="63" y="77" width="20" height="6" rx="2" fill="#12342B"/>
+<path d="M132 104L174 112L178 142H192" stroke="#12342B" stroke-width="15" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+<path d="M132 102L158 62" stroke="#7FB8A6" stroke-width="27" stroke-linecap="round"/>
+<path d="M158 68L180 92L208 82" stroke="#E8F3EF" stroke-width="11" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+<circle cx="171" cy="36" r="20" fill="#F2B63D"/><path d="M174 31H192V42H178Z" fill="#12342B"/></svg></template>
+
+<script src="config.js"></script>
+<script>
+'use strict';
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+if(navigator.storage&&navigator.storage.persist) navigator.storage.persist();
+
+var INSUMOS_COR = {'TUBO SECO':'#C8362F','TUBO HEMOGRAMA':'#7B3FA0','TUBO GLICOSE':'#7D858A','TUBO TPAE':'#5AA9E0'};
+var AJUSTES = [['atr','Recebimento atrasado'],['cred','Crédito posto'],['desc','Desconto crédito posto'],['rep','Repetição'],['col','Pgto coletora'],['out','Outras entradas']];
+var el = document.getElementById('app');
+var S = {sessao:null, dados:null, tela:'rota', area:'', visita:null, fila:[], aviso:'', painel:null, dia:'', filtro:''};
+
+/* ---------- utilidades ---------- */
+function esc(t){return String(t==null?'':t).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+function num(t){
+  var s=String(t==null?'':t).trim().replace(/\s|R\$/g,'');
+  if(!s) return '';
+  if(s.indexOf(',')>=0) s=s.replace(/\./g,'').replace(',','.');
+  else if(!/^-?\d+\.\d{1,2}$/.test(s)) s=s.replace(/\./g,'');
+  var n=Number(s);
+  return isFinite(n)?n:NaN;
+}
+function cent(t){var n=num(t);return Math.round((n||0)*100);}
+function brl(c){return (c<0?'- ':'')+'R$ '+(Math.abs(c)/100).toFixed(2).replace('.',',').replace(/\B(?=(\d{3})+(?!\d))/g,'.');}
+function $(id){return document.getElementById(id);}
+function doisDigitos(n){return (n<10?'0':'')+n;}
+function hoje(){var d=new Date();return d.getFullYear()+'-'+doisDigitos(d.getMonth()+1)+'-'+doisDigitos(d.getDate());}
+function diaBR(iso){return iso.split('-').reverse().join('/');}
+function guardar(k,v){try{if(v===null){localStorage.removeItem(k);sessionStorage.removeItem(k);}else localStorage.setItem(k,JSON.stringify(v));}catch(e){}}
+function ler(k){try{return JSON.parse(localStorage.getItem(k)||sessionStorage.getItem(k));}catch(e){return null;}}
+function hex8(){var a=new Uint32Array(1);crypto.getRandomValues(a);return ('00000000'+a[0].toString(16)).slice(-8);}
+
+/* ---------- servidor ---------- */
+function chamar(acao,dados){
+  var pedido=new Promise(function(ok,falha){
+    if(window.google&&google.script&&google.script.run){
+      google.script.run.withSuccessHandler(ok).withFailureHandler(falha).api(acao,dados);
+    }else{
+      fetch(API_URL,{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify({acao:acao,dados:dados})})
+        .then(function(r){return r.json();}).then(ok,falha);
+    }
+  });
+  var limite=new Promise(function(_,falha){setTimeout(function(){falha(new Error('tempo'));},120000);});
+  return Promise.race([pedido,limite]).then(function(r){
+    if(r&&r.ok) return r.dados;
+    var e=new Error(r?r.erro:'Resposta vazia do servidor.');e.codigo=r?r.codigo:'REDE';throw e;
+  },function(){var e=new Error('Sem conexão com o servidor.');e.codigo='REDE';throw e;});
+}
+
+/* ---------- fila de envio (fica guardada no aparelho) ---------- */
+var banco=null, semBanco=false;
+function abrirBanco(){
+  if(banco) return banco;
+  banco=new Promise(function(ok,falha){
+    var p=indexedDB.open('motoq-teste',1);
+    p.onupgradeneeded=function(){p.result.createObjectStore('fila',{keyPath:'id'});};
+    p.onsuccess=function(){ok(p.result);};
+    p.onerror=function(){falha(p.error);};
+  });
+  return banco;
+}
+function operar(modo,fn){
+  return abrirBanco().then(function(db){return new Promise(function(ok,falha){
+    var t=db.transaction('fila',modo), r=fn(t.objectStore('fila'));
+    t.oncomplete=function(){ok(r.result);};t.onerror=t.onabort=function(){falha(t.error);};
+  });});
+}
+function carregarFila(){
+  return operar('readonly',function(s){return s.getAll();}).then(function(l){S.fila=l;},function(){semBanco=true;});
+}
+function gravarFila(item){
+  var i=S.fila.findIndex(function(x){return x.id===item.id;});
+  if(i<0) S.fila.push(item); else S.fila[i]=item;
+  return operar('readwrite',function(s){return s.put(item);}).catch(function(){semBanco=true;});
+}
+function tirarFila(id){
+  S.fila=S.fila.filter(function(x){return x.id!==id;});
+  return operar('readwrite',function(s){return s.delete(id);}).catch(function(){});
+}
+function minhaFila(){return S.fila.filter(function(x){return S.sessao&&x.email===S.sessao.usuario.email;});}
+
+var enviando=false;
+function enviarFila(){
+  if(enviando||!S.sessao) return Promise.resolve();
+  enviando=true;
+  var pendentes=minhaFila().filter(function(x){return !x.erro;}).sort(function(a,b){return a.registro.data<b.registro.data?-1:1;});
+  var passo=pendentes.reduce(function(p,item){
+    return p.then(function(){
+      return chamar('salvar',{token:S.sessao.token,registro:item.registro}).then(function(){
+        var r=item.registro;
+        if(S.dados&&r.data&&S.dados.feitos.every(function(f){return f.id!==r.id;})){
+          S.dados.feitos.push({id:r.id,area:r.area,posto:r.posto,dinheiro:cent(r.campos.din)/100});
+          guardar('motoq_dados',S.dados);
+        }
+        S.aviso='';
+        return tirarFila(item.id);
+      },function(e){
+        if(e.codigo==='REGRA'){item.erro=e.message;return gravarFila(item);}
+        throw e;
+      });
+    });
+  },Promise.resolve());
+  return passo.catch(function(e){
+    if(e.codigo==='SESSAO') sairLocal(e.message); else S.aviso=e.message;
+  }).then(function(){enviando=false;if(S.sessao&&S.tela!=='visita') desenhar();else faixa();});
+}
+
+/* ---------- sessão ---------- */
+function atualizarDados(){
+  return chamar('carregar',{token:S.sessao.token}).then(function(d){
+    S.dados=d;S.aviso='';guardar('motoq_dados',d);
+  },function(e){
+    if(e.codigo==='SESSAO'){sairLocal(e.message);return;}
+    S.aviso=e.message;
+  });
+}
+function sairLocal(msg){
+  guardar('motoq_sessao',null);guardar('motoq_dados',null);
+  S.sessao=null;S.dados=null;S.visita=null;telaLogin(msg);
+}
+
+function telaLogin(msg){
+  el.innerHTML='<div class="login"><div class="capa">'+$('moto').innerHTML+'<h1>App Motoqueiro</h1><p>Coletas, insumos e pagamentos dos postos</p></div>'+
+   '<div class="entrada"><form id="flogin"><label>E-mail<input id="email" type="email" autocomplete="username" required></label>'+
+   '<label>Senha<input id="senha" type="password" autocomplete="current-password" required></label>'+
+   '<label class="marcar"><input id="manter" type="checkbox" checked>Manter conectado neste aparelho</label>'+
+   '<div class="erro" role="alert" id="msg"'+(msg?'':' hidden')+'>'+esc(msg||'')+'</div>'+
+   '<button class="principal" id="entrar">Entrar</button><small style="color:#4E605A">Ambiente de teste</small></form></div></div>';
+  $('flogin').addEventListener('submit',function(ev){
+    ev.preventDefault();
+    var b=$('entrar');b.disabled=true;b.textContent='Entrando...';
+    var manter=$('manter').checked;
+    chamar('entrar',{email:$('email').value,senha:$('senha').value}).then(function(r){
+      S.sessao=r;
+      if(manter) guardar('motoq_sessao',r); else {try{sessionStorage.setItem('motoq_sessao',JSON.stringify(r));}catch(e){}}
+      return iniciar();
+    }).catch(function(e){
+      b.disabled=false;b.textContent='Entrar';$('msg').hidden=false;$('msg').textContent=e.message;
+    });
+  });
+}
+
+function iniciar(){
+  el.innerHTML='<main><p>Carregando a rota...</p></main>';
+  S.tela=S.sessao.usuario.perfil==='escritorio'?'painel':'rota';
+  S.dia=hoje();
+  var guardado=ler('motoq_dados');
+  if(guardado){
+    if(guardado.hoje!==hoje()){guardado.hoje=hoje();guardado.feitos=[];}
+    S.dados=guardado;mostrarInicio();
+    return atualizarDados().then(function(){
+      if(!S.sessao) return;
+      if(S.tela==='rota') desenhar();else faixa();
+      enviarFila();
+    });
+  }
+  return atualizarDados().then(function(){
+    if(!S.sessao) return;
+    if(!S.dados){
+      el.innerHTML='<main><div class="erro">'+esc(S.aviso)+' Conecte à internet para carregar a rota pela primeira vez.</div><button class="principal" id="tentar">Tentar de novo</button></main>';
+      $('tentar').onclick=iniciar;return;
+    }
+    mostrarInicio();enviarFila();
+  });
+}
+function mostrarInicio(){if(S.tela==='painel') abrirPainel(); else desenhar();}
+
+/* ---------- regras da rota ---------- */
+function ehBase(p){return p>=201&&p<=209;}
+function nomePosto(p){return ehBase(p)?'Posto '+p+' · fechamento':'Posto '+p;}
+function areaAtual(){return S.dados.areas.filter(function(a){return String(a.id)===String(S.area);})[0];}
+function situacao(posto){
+  var local=S.fila.filter(function(x){return x.registro.posto===posto&&x.registro.data&&x.dia===hoje();})[0];
+  if(local) return local.erro?{t:'Corrigir',c:'falha',item:local}:{t:'Aguardando envio',c:'fila',item:local};
+  if(S.dados.hoje===hoje()&&S.dados.feitos.some(function(f){return f.posto===posto;})) return {t:'Enviado',c:'ok'};
+  return {t:'Pendente',c:''};
+}
+function faltamNaArea(a){
+  return a.postos.filter(function(p){
+    if(ehBase(p.posto)) return false;
+    var c=situacao(p.posto).c;
+    return c===''||c==='falha';
+  }).map(function(p){return p.posto;});
+}
+function textoFaltam(l){return 'Para fechar o caixa, falta registrar o(s) posto(s): '+l.join(', ')+'.';}
+function dinheiroDaArea(area,postoBase){
+  var vistos={}, total=0;
+  if(S.dados.hoje===hoje()) S.dados.feitos.forEach(function(f){
+    if(f.area===area&&f.posto!==postoBase){vistos[f.id]=1;total+=Math.round(f.dinheiro*100);}
+  });
+  S.fila.forEach(function(x){
+    var r=x.registro;
+    if(!vistos[r.id]&&x.dia===hoje()&&r.area===area&&r.posto!==postoBase&&!x.erro) total+=cent(r.campos.din);
+  });
+  return total;
+}
+
+/* ---------- desenho geral ---------- */
+function textoFaixa(){
+  var n=minhaFila().length, p=[];
+  if(!navigator.onLine) p.push('Sem internet');
+  else if(S.aviso) p.push(S.aviso);
+  if(n) p.push(n+' registro(s) aguardando envio');
+  if(semBanco&&n) p.push('não feche esta página antes de enviar');
+  return p.join(' — ');
+}
+function faixa(){var f=$('faixa');if(f){f.textContent=textoFaixa();f.hidden=!textoFaixa();}}
+function cabecalho(titulo){
+  var u=S.sessao.usuario;
+  var nav=u.perfil==='escritorio'
+    ?'<button data-ir="painel"'+(S.tela==='painel'?' aria-current="page"':'')+'>Painel</button><button data-ir="rota"'+(S.tela!=='painel'?' aria-current="page"':'')+'>Lançar</button>'
+    :'<button data-ir="rota">Rota</button>';
+  return '<header><div class="quem"><h1>'+esc(titulo)+'</h1><small>'+esc(u.nome)+', '+diaBR(hoje())+'</small></div>'+nav+
+    '<button data-ir="atualizar">Atualizar</button><button data-ir="sair">Sair</button></header><div class="faixa" id="faixa" role="status"></div>';
+}
+function ligarCabecalho(){
+  el.querySelectorAll('[data-ir]').forEach(function(b){b.onclick=function(){
+    var para=b.dataset.ir;
+    if(para==='sair'){
+      if(minhaFila().length&&!b.dataset.certeza){b.dataset.certeza=1;b.textContent='Há envios pendentes. Sair?';return;}
+      chamar('sair',{token:S.sessao.token}).catch(function(){});sairLocal('');
+    }else if(para==='atualizar'){
+      b.disabled=true;
+      enviarFila().then(atualizarDados).then(function(){if(S.sessao){if(S.tela==='painel') abrirPainel();else desenhar();}});
+    }else if(para==='painel'){abrirPainel();}
+    else{S.tela='rota';S.visita=null;desenhar();}
+  };});
+  faixa();
+}
+function seletorArea(){
+  return '<label>Área<select id="area"><option value="">Selecione a área</option>'+S.dados.areas.map(function(a){
+    return '<option value="'+a.id+'"'+(String(a.id)===String(S.area)?' selected':'')+'>'+esc(a.nome)+'</option>';}).join('')+'</select></label>';
+}
+function desenhar(){
+  if(!S.sessao) return;
+  if(S.tela==='visita') return telaVisita();
+  if(S.tela==='painel') return telaPainel();
+  telaRota();
+}
+
+/* ---------- rota ---------- */
+function telaRota(){
+  var a=areaAtual();
+  var corpo=seletorArea();
+  var comErro=minhaFila().filter(function(x){return x.erro;});
+  corpo+=comErro.map(function(x){
+    return '<div class="erro"><b>Posto '+x.registro.posto+' não foi enviado.</b> '+esc(x.erro)+
+      '<div style="display:flex;gap:8px;margin-top:8px"><button class="contorno" data-corrigir="'+esc(x.id)+'">Corrigir</button><button class="contorno" data-descartar="'+esc(x.id)+'">Descartar</button></div></div>';
+  }).join('');
+  if(!a) corpo+='<div class="bloco">Escolha a área para ver os postos na ordem da rota.</div>';
+  else corpo+='<div>'+a.postos.map(function(p,i){
+    var s=situacao(p.posto);
+    var faltam=ehBase(p.posto)&&s.c===''?faltamNaArea(a):[];
+    if(faltam.length) s={t:faltam.length===1?'Falta 1 posto':'Faltam '+faltam.length+' postos',c:'trava'};
+    return '<div class="parada"><div class="trilho"><span class="'+(s.c==='ok'||s.c==='fila'?'feito':'')+'">'+(i+1)+'</span><i></i></div>'+
+      '<button data-posto="'+p.posto+'"'+(s.c===''?'':' disabled')+'>'+nomePosto(p.posto)+'<em class="'+s.c+'">'+s.t+'</em></button></div>';
+  }).join('')+'</div>';
+  if(a&&a.postos.some(function(p){return ehBase(p.posto)&&situacao(p.posto).c==='';})&&faltamNaArea(a).length)
+    corpo+='<div class="aviso">O fechamento do caixa é liberado quando nenhum posto da área estiver pendente. Se não houve coleta, registre o posto como "Sem movimento" ou "Posto fechado".</div>';
+  el.innerHTML=cabecalho('Minha rota')+'<main>'+corpo+'</main>';
+  ligarCabecalho();
+  $('area').onchange=function(){S.area=this.value;guardar('motoq_area',S.area);desenhar();};
+  el.querySelectorAll('[data-posto]').forEach(function(b){b.onclick=function(){novaVisita(Number(b.dataset.posto));};});
+  el.querySelectorAll('[data-descartar]').forEach(function(b){b.onclick=function(){
+    if(!b.dataset.certeza){b.dataset.certeza=1;b.textContent='Toque de novo para apagar';return;}
+    tirarFila(b.dataset.descartar).then(desenhar);
+  };});
+  el.querySelectorAll('[data-corrigir]').forEach(function(b){b.onclick=function(){
+    var x=S.fila.filter(function(i){return i.id===b.dataset.corrigir;})[0], r=x.registro;
+    S.area=String(r.area);
+    S.visita={id:r.id,data:r.data,posto:r.posto,campos:JSON.parse(JSON.stringify(r.campos)),fotos:Object.assign({},r.fotos),motoqueiro:r.motoqueiro,chip:r.fotos.FOTO_POSTO_FECHADO?'fechado':'',mais:true,erro:x.erro};
+    S.tela='visita';desenhar();
+  };});
+}
+function novaVisita(posto){
+  S.visita={id:null,data:null,posto:posto,campos:{insumos:{}},fotos:{},motoqueiro:'',chip:'',mais:false,erro:''};
+  S.tela='visita';desenhar();window.scrollTo(0,0);
+}
+
+/* ---------- lançamento ---------- */
+function campo(k,rotulo,inteiro){
+  return '<label><span id="r_'+k+'">'+rotulo+'</span><input id="c_'+k+'" data-campo="'+k+'" inputmode="'+(inteiro?'numeric':'decimal')+'" value="'+esc(S.visita.campos[k]||'')+'" placeholder="0" autocomplete="off"></label>';
+}
+function total(id,rotulo){return '<div class="total"><span>'+rotulo+'</span><strong id="'+id+'"></strong></div>';}
+function telaVisita(){
+  var v=S.visita, a=areaAtual();
+  var p=v&&a&&a.postos.filter(function(x){return x.posto===v.posto;})[0];
+  var opcoes=a?a.postos.filter(function(x){return (v&&x.posto===v.posto)||situacao(x.posto).c==='';}):[];
+  var h=seletorArea()+'<label>Posto<select id="posto"><option value="">Selecione o posto</option>'+opcoes.map(function(x){
+    var n=ehBase(x.posto)&&!(p&&x.posto===p.posto)?faltamNaArea(a).length:0;
+    return '<option value="'+x.posto+'"'+(p&&x.posto===p.posto?' selected':'')+(n?' disabled':'')+'>'+nomePosto(x.posto)+(n?' (faltam '+n+')':'')+'</option>';}).join('')+'</select></label>';
+  if(!p){h+='<div class="bloco">Os campos aparecem depois que o posto é escolhido.</div>';}
+  else{
+    if(S.sessao.usuario.perfil==='escritorio'){
+      h+='<label>Motoqueiro<select id="motoqueiro"><option value="">Selecione</option>'+S.dados.motoqueiros.map(function(m){
+        return '<option value="'+m.id+'"'+(String(m.id)===String(v.motoqueiro)?' selected':'')+'>'+esc(m.nome)+'</option>';}).join('')+'</select></label>';
+    }
+    if(ehBase(p.posto)){
+      h+='<div class="bloco"><h2>Fechamento da área</h2>'+total('tArea','Dinheiro recebido na área hoje')+
+        '<div class="aviso" id="provisorio" hidden>Total provisório: há registros ainda não enviados. O valor é conferido de novo no envio.</div>'+
+        '<div class="grade">'+campo('kmr','KM rodado')+campo('alu','Aluguel da moto')+campo('ped','Pedágio')+campo('ent','Dinheiro entregue')+'</div>'+
+        total('tComb','Combustível (KM × R$ 0,25)')+total('tMoto','Débito do motoqueiro')+'<div class="grade" id="fotos"></div></div>';
+    }else{
+      h+='<div class="chips">'+[['mov','Sem movimento'],['mat','Sem material'],['fechado','Posto fechado']].map(function(c){
+          return '<button type="button" data-chip="'+c[0]+'" aria-pressed="'+(v.chip===c[0])+'">'+c[1]+'</button>';}).join('')+'</div>'+
+        '<div class="bloco"><h2>Requisição e insumos</h2><div class="grade">'+campo('req','Requisição',true)+campo('mov','Movimento do envio')+'</div>'+
+        '<div class="aviso" id="semReq">Informe a requisição para liberar os insumos e o movimento.</div>'+
+        '<div id="insumos">'+p.insumos.map(function(n){
+          return '<div class="insumo"><svg width="16" height="38" viewBox="0 0 16 38" aria-hidden="true"><path d="M3 9V29a5 5 0 0010 0V9" fill="#fff" stroke="#8A9B96" stroke-width="1.5"/><rect x="1" y="1" width="14" height="10" rx="2" fill="'+(INSUMOS_COR[n]||'#C9D3D0')+'"/></svg>'+
+            '<b>'+esc(n.charAt(0)+n.slice(1).toLowerCase())+'</b><button type="button" data-ins="'+esc(n)+'" data-d="-1" aria-label="Diminuir '+esc(n)+'">−</button><output>'+(v.campos.insumos[n]||0)+'</output><button type="button" class="mais" data-ins="'+esc(n)+'" data-d="1" aria-label="Aumentar '+esc(n)+'">+</button></div>';
+        }).join('')+'</div></div>'+
+        '<div class="bloco"><h2>Pagamento</h2><div class="grade">'+campo('din','Dinheiro')+campo('pix','Pix')+campo('car','Cartão')+'</div>'+
+        '<button type="button" class="contorno" id="verMais" aria-expanded="'+v.mais+'">Outros ajustes (atrasado, crédito, repetição...)</button>'+
+        '<div class="grade" id="ajustes">'+AJUSTES.map(function(x){return campo(x[0],x[1]);}).join('')+'</div>'+
+        total('tDeb','Débito restante')+'<span class="selo" id="selo"></span></div>'+
+        '<div class="bloco"><h2>KM e fotos</h2><div class="grade">'+campo('km','KM atual',true)+'</div><div class="grade" id="fotos"></div></div>';
+    }
+    h+='<label>Observação<textarea id="obs" rows="2" maxlength="500">'+esc(v.campos.obs||'')+'</textarea></label>'+
+      '<div class="erro" role="alert" id="erro"></div><button class="principal" id="salvar">Salvar</button>';
+  }
+  el.innerHTML=cabecalho(p?nomePosto(p.posto):'Nova visita')+'<main>'+h+'</main>';
+  ligarCabecalho();
+  $('area').onchange=function(){S.area=this.value;S.visita=null;desenhar();};
+  $('posto').onchange=function(){if(this.value) novaVisita(Number(this.value));else{S.visita=null;desenhar();}};
+  if(!p) return;
+  el.querySelectorAll('[data-campo]').forEach(function(i){i.oninput=function(){v.campos[i.dataset.campo]=i.value;recalcular();};});
+  $('obs').oninput=function(){v.campos.obs=this.value;recalcular();};
+  if($('motoqueiro')) $('motoqueiro').onchange=function(){v.motoqueiro=this.value;};
+  el.querySelectorAll('[data-chip]').forEach(function(b){b.onclick=function(){
+    var textos={mov:'Não teve movimento',mat:'Não teve material',fechado:'Posto fechado'};
+    var obs=$('obs'), atual=obs.value, antigo=textos[v.chip];
+    v.chip=v.chip===b.dataset.chip?'':b.dataset.chip;
+    if(!atual||atual===antigo) obs.value=textos[v.chip]||'';
+    v.campos.obs=obs.value;
+    if(v.chip!=='fechado') delete v.fotos.FOTO_POSTO_FECHADO;
+    el.querySelectorAll('[data-chip]').forEach(function(x){x.setAttribute('aria-pressed',x.dataset.chip===v.chip);});
+    desenharFotos();recalcular();
+  };});
+  el.querySelectorAll('[data-ins]').forEach(function(b){b.onclick=function(){
+    var n=b.dataset.ins, q=Math.max(0,(v.campos.insumos[n]||0)+Number(b.dataset.d));
+    v.campos.insumos[n]=q;b.parentNode.querySelector('output').textContent=q;
+  };});
+  if($('verMais')) $('verMais').onclick=function(){v.mais=!v.mais;this.setAttribute('aria-expanded',v.mais);recalcular();};
+  $('salvar').onclick=salvar;
+  desenharFotos();recalcular();
+  mostrarErro(v.erro);
+}
+function mostrarErro(m){var e=$('erro');e.textContent=m||'';e.hidden=!m;}
+function fotoLista(){
+  var v=S.visita;
+  if(ehBase(v.posto)) return [['FOTO_DEPOSITO','Comprovante de depósito'],['FOTO_COMBUSTÍVEL','Comprovante de combustível'],['FOTO_COMPROVANTES_DIVERSOS','Comprovantes diversos']];
+  var l=[['FOTO_RELATORIO_ENVIO','Relatório de envio']];
+  if(v.fotos.FOTO_RELATORIO_ENVIO) l.push(['FOTO_RELATORIO_ENVIO1','Relatório de envio 2']);
+  if(v.fotos.FOTO_RELATORIO_ENVIO1) l.push(['FOTO_RELATORIO_ENVIO2','Relatório de envio 3']);
+  l.push(['FOTO_CADERNO','Caderno'],['FOTO_INSUMOS_ENTREGUES','Protocolo de insumos'],['FOTO_COMPROVANTES_DIVERSOS','Comprovantes diversos']);
+  if(cent(v.campos.pix)>0) l.push(['FOTO_COMPROVANTE PIX','Comprovante Pix']);
+  if(cent(v.campos.car)>0) l.push(['FOTO_COMPROVANTE CARTÃO','Comprovante do cartão']);
+  if(v.chip==='fechado') l.push(['FOTO_POSTO_FECHADO','Posto fechado']);
+  return l;
+}
+var fotosNaTela='';
+function desenharFotos(){
+  var v=S.visita;
+  fotosNaTela=fotoLista().map(function(f){return f[0];}).join();
+  $('fotos').innerHTML=fotoLista().map(function(f){
+    var img=v.fotos[f[0]];
+    return '<label class="foto'+(img?' pronta':'')+'">'+(img?'<img alt="" src="'+img+'">':'')+'<span>'+f[1]+'</span><small>'+(img?'Toque para trocar':'Tirar ou anexar')+'</small><input type="file" accept="image/*" data-foto="'+f[0]+'" aria-label="'+f[1]+'"></label>';
+  }).join('');
+  $('fotos').querySelectorAll('[data-foto]').forEach(function(i){i.onchange=function(){
+    if(!i.files[0]) return;
+    reduzir(i.files[0]).then(function(d){v.fotos[i.dataset.foto]=d;if(S.visita===v&&$('fotos')){desenharFotos();recalcular();}},
+      function(){mostrarErro('Não foi possível ler essa imagem. Tire outra foto.');});
+  };});
+}
+function reduzir(arquivo){
+  return new Promise(function(ok,falha){
+    var url=URL.createObjectURL(arquivo), img=new Image();
+    img.onload=function(){
+      var f=Math.min(1,1600/Math.max(img.width,img.height)), c=document.createElement('canvas');
+      c.width=Math.round(img.width*f);c.height=Math.round(img.height*f);
+      var x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(img,0,0,c.width,c.height);
+      URL.revokeObjectURL(url);ok(c.toDataURL('image/jpeg',0.7));
+    };
+    img.onerror=function(){URL.revokeObjectURL(url);falha();};
+    img.src=url;
+  });
+}
+function semKm(){var v=S.visita;return !!v.fotos.FOTO_POSTO_FECHADO||/(não|nao|n) (teve|tem)/i.test(v.campos.obs||'');}
+function saldo(){
+  var c=S.visita.campos, req=num(c.req)>0;
+  return (req?cent(c.mov):0)+cent(c.atr)+cent(c.out)+cent(c.cred)-cent(c.din)-cent(c.pix)-cent(c.car)-cent(c.col)-cent(c.desc)-cent(c.rep);
+}
+function fechamento(){
+  var c=S.visita.campos, area=S.visita.posto-200;
+  var tot=dinheiroDaArea(area,S.visita.posto), comb=Math.round((num(c.kmr)||0)*25);
+  var limite=tot-comb-cent(c.ped)-cent(c.alu);
+  return {total:tot,comb:comb,limite:limite,debito:limite-cent(c.ent)};
+}
+function recalcular(){
+  var v=S.visita;
+  mostrarErro('');
+  if(ehBase(v.posto)){
+    var f=fechamento();
+    $('tArea').textContent=brl(f.total);$('tComb').textContent=brl(f.comb);$('tMoto').textContent=brl(f.debito);
+    $('provisorio').hidden=!minhaFila().length;
+    return;
+  }
+  var req=num(v.campos.req)>0;
+  $('c_mov').disabled=!req;$('semReq').hidden=req;$('insumos').hidden=!req;$('ajustes').hidden=!v.mais;
+  var d=saldo();$('tDeb').textContent=brl(d);
+  var st=!(req&&String(v.campos.mov||'').trim())?['SEM MOVIMENTO LANÇADO','#E9EFED','#3F504B']:d>0?['EM ABERTO','#FBE4D8','#8A3B12']:d===0?['QUITADO','#DDF2E7','#0B5737']:['VALOR DIGITADO A MAIS','#FBE3E0','#8A1C12'];
+  var s=$('selo');s.textContent=st[0];s.style.background=st[1];s.style.color=st[2];
+  $('r_km').textContent=semKm()?'KM atual (opcional)':'KM atual (obrigatório)';
+  if(fotoLista().map(function(x){return x[0];}).join()!==fotosNaTela) desenharFotos();
+}
+function validar(){
+  var v=S.visita, c=v.campos, e=[];
+  var nomes={req:'Requisição',mov:'Movimento do envio',din:'Dinheiro',pix:'Pix',car:'Cartão',km:'KM atual',kmr:'KM rodado',alu:'Aluguel da moto',ped:'Pedágio',ent:'Dinheiro entregue'};
+  AJUSTES.forEach(function(x){nomes[x[0]]=x[1];});
+  var usados=ehBase(v.posto)?['kmr','alu','ped','ent']:['req','mov','din','pix','car','km','atr','cred','desc','rep','col','out'];
+  usados.forEach(function(k){
+    var n=num(c[k]);
+    if(n!==''&&(isNaN(n)||(n<0&&k!=='desc'))) e.push('Valor inválido em '+nomes[k]+'.');
+  });
+  if(S.sessao.usuario.perfil==='escritorio'&&!v.motoqueiro) e.push('Escolha o motoqueiro.');
+  if(ehBase(v.posto)){
+    var faltam=!v.data||new Date(v.data).toDateString()===new Date().toDateString()?faltamNaArea(areaAtual()):[];
+    if(faltam.length) e.push(textoFaltam(faltam));
+    var f=fechamento();
+    if(cent(c.ent)>0&&cent(c.ent)>f.limite) e.push('Dinheiro entregue maior que o disponível: '+brl(f.limite)+'.');
+  }else{
+    var req=num(c.req);
+    if(req!==''&&(req>100||req%1)) e.push('Requisição deve ser um número inteiro de 0 a 100.');
+    if(req>0&&num(c.mov)==='') e.push('Informe o movimento do envio.');
+    if(saldo()<-1) e.push('O saldo ficou negativo. Revise os valores informados.');
+    if(num(c.km)===''&&!semKm()) e.push('Informe o KM atual.');
+    if(v.chip==='fechado'&&!v.fotos.FOTO_POSTO_FECHADO) e.push('Tire a foto do posto fechado.');
+  }
+  return e;
+}
+function salvar(){
+  var v=S.visita, e=validar();
+  if(e.length) return mostrarErro(e.join(' '));
+  var b=$('salvar');b.disabled=true;
+  var agora=new Date(v.data||Date.now());
+  var campos={obs:v.campos.obs||'',insumos:v.campos.insumos};
+  var usados=ehBase(v.posto)?['kmr','alu','ped','ent']:['req','mov','din','pix','car','km','atr','cred','desc','rep','col','out'];
+  usados.forEach(function(k){var n=num(v.campos[k]);campos[k]=n===''?'':String(n).replace('.',',');});
+  if(!ehBase(v.posto)&&!(num(v.campos.req)>0)){campos.mov='';campos.insumos={};}
+  var fotos={};fotoLista().forEach(function(f){if(v.fotos[f[0]]) fotos[f[0]]=v.fotos[f[0]];});
+  var id=v.id||'POSTO_'+v.posto+'-'+doisDigitos(agora.getDate())+'-'+doisDigitos(agora.getMonth()+1)+'-'+agora.getFullYear()+'-'+hex8();
+  // o servidor recebe números com ponto decimal
+  var envio=JSON.parse(JSON.stringify(campos));
+  usados.forEach(function(k){if(envio[k]!=='') envio[k]=Number(envio[k].replace(',','.'));});
+  var registro={id:id,data:agora.toISOString(),area:Number(S.area),posto:v.posto,motoqueiro:v.motoqueiro,campos:envio,fotos:fotos};
+  var dia=agora.getFullYear()+'-'+doisDigitos(agora.getMonth()+1)+'-'+doisDigitos(agora.getDate());
+  gravarFila({id:id,email:S.sessao.usuario.email,dia:dia,registro:registro,erro:''}).then(function(){
+    S.visita=null;S.tela='rota';desenhar();window.scrollTo(0,0);enviarFila();
+  });
+}
+
+/* ---------- escritório ---------- */
+function abrirPainel(){
+  S.tela='painel';S.painel=null;telaPainel();
+  var dia=S.dia;
+  chamar('painel',{token:S.sessao.token,dia:dia}).then(function(l){
+    if(dia!==S.dia) return;
+    S.painel=l;S.aviso='';if(S.tela==='painel') telaPainel();
+  },function(e){
+    if(e.codigo==='SESSAO') return sairLocal(e.message);
+    S.painel=[];S.aviso=e.message;if(S.tela==='painel') telaPainel();
+  });
+}
+function telaPainel(){
+  var l=(S.painel||[]).filter(function(r){return !S.filtro||String(r.area)===S.filtro;});
+  var soma=function(k){return l.reduce(function(s,r){return s+Math.round((r[k]||0)*100);},0);};
+  var h='<div class="grade"><label>Dia<input type="date" id="dia" value="'+S.dia+'"></label><label>Área<select id="filtro"><option value="">Todas as áreas</option>'+
+    S.dados.areas.map(function(a){return '<option value="'+a.id+'"'+(S.filtro===String(a.id)?' selected':'')+'>'+esc(a.nome)+'</option>';}).join('')+'</select></label></div>';
+  if(!S.painel) h+='<div class="bloco">Carregando...</div>';
+  else{
+    h+='<div class="grade">'+[['Visitas',l.length],['Movimento',brl(soma('movimento'))],['Dinheiro',brl(soma('dinheiro'))],['Pix',brl(soma('pix'))],['Cartão',brl(soma('cartao'))],['Em aberto',brl(soma('debito'))]].map(function(x){
+      return '<div class="bloco" style="gap:2px"><span>'+x[0]+'</span><strong style="font-size:22px">'+x[1]+'</strong></div>';}).join('')+'</div>';
+    h+=!l.length?'<div class="bloco">Nenhum lançamento neste dia.</div>':
+      '<div class="rolagem"><table><thead><tr><th>Hora</th><th>Motoqueiro</th><th class="n">Área</th><th class="n">Posto</th><th class="n">Movimento</th><th class="n">Dinheiro</th><th class="n">Pix</th><th class="n">Cartão</th><th class="n">Em aberto</th><th>Situação</th><th class="n">KM</th><th>Observação</th><th>Fotos</th></tr></thead><tbody>'+
+      l.slice().reverse().map(function(r){
+        var base=ehBase(r.posto);
+        var st=base?'Fechamento: área '+brl(Math.round(r.totalArea*100))+', débito do motoqueiro '+brl(Math.round(r.debitoMoto*100)):r.status;
+        var c=function(x){return '<td class="n">'+(x?brl(Math.round(x*100)):'')+'</td>';};
+        return '<tr><td>'+r.hora+'</td><td>'+esc(r.motoqueiro)+'</td><td class="n">'+r.area+'</td><td class="n">'+r.posto+'</td>'+c(r.movimento)+c(r.dinheiro)+c(r.pix)+c(r.cartao)+c(r.debito)+
+          '<td>'+esc(st)+'</td><td class="n">'+esc(r.km)+'</td><td class="obs">'+esc(r.observacao)+'</td><td>'+r.fotos.map(function(f,i){
+            return f.url?'<a href="'+esc(f.url)+'" target="_blank" rel="noopener" title="'+esc(f.nome)+'">'+(i+1)+'</a>':'';}).join(' ')+'</td></tr>';
+      }).join('')+'</tbody></table></div>';
+  }
+  el.innerHTML=cabecalho('Painel do dia')+'<main class="largo">'+h+'</main>';
+  ligarCabecalho();
+  $('dia').onchange=function(){if(this.value){S.dia=this.value;abrirPainel();}};
+  $('filtro').onchange=function(){S.filtro=this.value;telaPainel();};
+}
+
+/* ---------- partida ---------- */
+window.addEventListener('online',function(){
+  faixa();
+  enviarFila().then(function(){if(S.sessao) return atualizarDados().then(function(){if(S.sessao&&S.tela==='rota') desenhar();});});
+});
+window.addEventListener('offline',faixa);
+setInterval(function(){
+  if(!S.sessao||!navigator.onLine) return;
+  if(minhaFila().length) enviarFila();
+  if(S.dados&&S.dados.hoje!==hoje()&&S.tela==='rota') atualizarDados().then(function(){if(S.sessao&&S.tela==='rota') desenhar();});
+},45000);
+S.area=ler('motoq_area')||'';
+carregarFila().then(function(){
+  S.sessao=ler('motoq_sessao');
+  if(S.sessao) iniciar(); else telaLogin('');
+});
+</script>
+</body>
+</html>
