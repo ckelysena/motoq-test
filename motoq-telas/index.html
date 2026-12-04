@@ -41,7 +41,7 @@ header{position:sticky;top:0;z-index:5;background:var(--verde);color:#fff;paddin
 header .quem{flex:1;min-width:0}
 header h1{font-size:19px;line-height:1.15}
 header small{color:#CDE5DD}
-@media (max-width:600px){header.escritorio .quem{flex-basis:100%}}
+@media (max-width:600px){header .quem{flex-basis:60%}}
 header button{min-height:40px;border-radius:10px;border:1px solid #CDE5DD;background:transparent;color:#fff;padding:0 9px;font-size:14px;font-weight:600}
 header button[aria-current=page]{background:#fff;color:var(--verde)}
 .faixa{background:#FFF1D6;color:#6E4200;padding:9px 16px;font-size:14px;font-weight:600}
@@ -62,14 +62,18 @@ main.largo{max-width:1200px}
 .parada>button em.ok{background:#DDF2E7;color:#0B5737}
 .parada>button em.falha{background:#FBE3E0;color:#8A1C12}
 .parada>button em.trava{background:#FFF1D6;color:#6E4200}
+.parada>button em.espera{background:#E9EFED;color:#3F504B}
 .parada>button:disabled{color:var(--tinta)}
-.chips{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.chips{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .chips button{min-height:48px;border-radius:12px;border:1px solid #B9C8C3;background:#fff;font-size:14px;font-weight:600}
 .chips button[aria-pressed=true]{background:var(--tinta);color:#fff}
-.insumo{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid #E3EAE8}
+.item{padding:8px 0;border-top:1px solid #E3EAE8;display:flex;flex-direction:column;gap:6px}
+.insumo{display:flex;align-items:center;gap:8px}
+.insumo input{width:64px;min-height:44px;padding:0 4px;text-align:center;font:700 20px 'Barlow Semi Condensed',sans-serif;flex:none}
+#obsIns{font-weight:400}
+#obsIns.falta{border-color:#C8362F}
 .insumo b{flex:1;font-weight:500}
-.insumo output{width:34px;text-align:center;font:700 22px 'Barlow Semi Condensed',sans-serif}
-.insumo button{width:44px;height:44px;border-radius:12px;border:1px solid #B9C8C3;background:#fff;font-size:22px}
+.insumo button{flex:none;width:44px;height:44px;border-radius:12px;border:1px solid #B9C8C3;background:#fff;font-size:22px}
 .insumo button.mais{border:0;background:var(--verde);color:#fff}
 .total{display:flex;justify-content:space-between;align-items:center;gap:10px;background:var(--fundo);border-radius:12px;padding:12px 14px}
 .total strong{font-size:22px;white-space:nowrap}
@@ -129,9 +133,9 @@ if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
 if(navigator.storage&&navigator.storage.persist) navigator.storage.persist();
 
 var INSUMOS_COR = {'TUBO SECO':'#C8362F','TUBO HEMOGRAMA':'#7B3FA0','TUBO GLICOSE':'#7D858A','TUBO TPAE':'#5AA9E0'};
-var AJUSTES = [['atr','Recebimento atrasado'],['cred','Crédito posto'],['desc','Desconto crédito posto'],['rep','Repetição'],['col','Pgto coletora'],['out','Outras entradas']];
+var AJUSTES = [['atr','Recebimento atrasado'],['cred','Crédito posto'],['desc','Desconto crédito posto'],['rep','Repetição'],['col','Pgto coletora'],['out','Outras entradas'],['acordo','Desconto Acordo Posto']];
 var el = document.getElementById('app');
-var S = {sessao:null, dados:null, tela:'rota', area:'', visita:null, fila:[], aviso:'', painel:null, dia:'', filtro:'', alertas:null, rel:{tipo:'dia',dia:'',mes:'',dados:null,erro:''}, todosPostos:false};
+var S = {sessao:null, dados:null, tela:'rota', area:'', visita:null, fila:[], aviso:'', painel:null, dia:'', filtro:'', alertas:null, rel:{tipo:'parados',periodo:'dia',dia:'',mes:'',de:'',ate:'',dados:null,erro:''}, todosPostos:false, hist:[]};
 
 /* ---------- utilidades ---------- */
 function esc(t){return String(t==null?'':t).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
@@ -206,19 +210,32 @@ var enviando=false;
 function enviarFila(){
   if(enviando||!S.sessao) return Promise.resolve();
   enviando=true;
-  var pendentes=minhaFila().filter(function(x){return !x.erro;}).sort(function(a,b){return a.registro.data<b.registro.data?-1:1;});
+  var chave=function(x){return x.dia+'|'+x.registro.area;};
+  var posicao=function(x){
+    var a=S.dados&&S.dados.areas.filter(function(y){return y.id===x.registro.area;})[0];
+    var i=a?a.postos.map(function(p){return p.posto;}).indexOf(x.registro.posto):-1;
+    return i<0?999:i;
+  };
+  var pendentes=minhaFila().sort(function(a,b){
+    return chave(a)<chave(b)?-1:chave(a)>chave(b)?1:posicao(a)-posicao(b);
+  });
+  // depois de um registro recusado, os seguintes da mesma área esperam a correção
+  var travadas={};
   var passo=pendentes.reduce(function(p,item){
     return p.then(function(){
+      if(item.erro){if(S.dados&&S.dados.exigirOrdem) travadas[chave(item)]=1;return;}
+      if(travadas[chave(item)]) return;
       return chamar('salvar',{token:S.sessao.token,registro:item.registro}).then(function(){
         var r=item.registro;
         if(S.dados&&r.data&&S.dados.feitos.every(function(f){return f.id!==r.id;})){
-          S.dados.feitos.push({id:r.id,area:r.area,posto:r.posto,dinheiro:cent(r.campos.din)/100});
+          S.dados.feitos.push({id:r.id,area:r.area,posto:r.posto,dinheiro:cent(r.campos.din)/100,
+            km:r.campos.km===undefined?'':r.campos.km});
           guardar('motoq_dados',S.dados);
         }
         S.aviso='';
         return tirarFila(item.id);
       },function(e){
-        if(e.codigo==='REGRA'){item.erro=e.message;return gravarFila(item);}
+        if(e.codigo==='REGRA'){item.erro=e.message;if(S.dados.exigirOrdem) travadas[chave(item)]=1;return gravarFila(item);}
         throw e;
       });
     });
@@ -266,7 +283,7 @@ function telaLogin(msg){
 function iniciar(){
   el.innerHTML='<main><p>Carregando a rota...</p></main>';
   S.tela=S.sessao.usuario.perfil==='escritorio'?'painel':'rota';
-  S.dia=hoje();
+  S.dia=hoje();S.hist=[];S.visita=null;
   var guardado=ler('motoq_dados');
   if(guardado){
     if(guardado.hoje!==hoje()){guardado.hoje=hoje();guardado.feitos=[];}
@@ -306,6 +323,31 @@ function faltamNaArea(a){
   }).map(function(p){return p.posto;});
 }
 function textoFaltam(l){return 'Para fechar o caixa, falta registrar o(s) posto(s): '+l.join(', ')+'.';}
+function registrado(posto){var c=situacao(posto).c;return c==='ok'||c==='fila';}
+// primeiro posto anterior da rota ainda sem registro (0 = liberado)
+function pulado(a,posto){
+  if(!S.dados.exigirOrdem||ehBase(posto)) return 0;
+  for(var i=0;i<a.postos.length&&a.postos[i].posto!==posto;i++){
+    var n=a.postos[i].posto;
+    if(!ehBase(n)&&!registrado(n)) return n;
+  }
+  return 0;
+}
+function kmDoPosto(posto){
+  var local=S.fila.filter(function(x){return x.registro.posto===posto&&x.dia===hoje();})[0];
+  if(local) return local.registro.campos.km;
+  if(S.dados.hoje!==hoje()) return '';
+  var f=S.dados.feitos.filter(function(x){return x.posto===posto;})[0];
+  return f?f.km:'';
+}
+function kmAnterior(a,posto){
+  var i=a.postos.map(function(p){return p.posto;}).indexOf(posto);
+  for(i=i-1;i>=0;i--){
+    var n=a.postos[i].posto, k=ehBase(n)?'':kmDoPosto(n);
+    if(k!==''&&k!==undefined&&k!==null) return {posto:n,km:Number(k)};
+  }
+  return null;
+}
 function dinheiroDaArea(area,postoBase){
   var vistos={}, total=0;
   if(S.dados.hoje===hoje()) S.dados.feitos.forEach(function(f){
@@ -334,7 +376,8 @@ function cabecalho(titulo){
     ?[['painel','Painel',S.tela==='painel'],['relatorio','Relatórios',S.tela==='relatorio'],['rota','Lançar',S.tela==='rota'||S.tela==='visita']].map(function(x){
       return '<button data-ir="'+x[0]+'"'+(x[2]?' aria-current="page"':'')+'>'+x[1]+'</button>';}).join('')
     :'<button data-ir="rota">Rota</button>';
-  return '<header class="'+u.perfil+'"><div class="quem"><h1>'+esc(titulo)+'</h1><small>'+esc(u.nome)+', '+diaBR(hoje())+'</small></div>'+nav+
+  var volta=S.hist.length||S.tela==='visita'?'<button data-ir="voltar" aria-label="Voltar para a tela anterior">‹ Voltar</button>':'';
+  return '<header class="'+u.perfil+'">'+volta+'<div class="quem"><h1>'+esc(titulo)+'</h1><small>'+esc(u.nome)+', '+diaBR(hoje())+'</small></div>'+nav+
     '<button data-ir="atualizar">Atualizar</button><button data-ir="sair">Sair</button></header><div class="faixa" id="faixa" role="status"></div>';
 }
 function ligarCabecalho(){
@@ -346,11 +389,25 @@ function ligarCabecalho(){
     }else if(para==='atualizar'){
       b.disabled=true;
       enviarFila().then(atualizarDados).then(function(){if(S.sessao){if(S.tela==='painel') abrirPainel();else if(S.tela==='relatorio') abrirRelatorio();else desenhar();}});
-    }else if(para==='painel'){abrirPainel();}
-    else if(para==='relatorio'){abrirRelatorio();}
-    else{S.tela='rota';S.visita=null;desenhar();}
+    }else if(para==='voltar'){
+      if(S.tela==='visita'&&S.visita&&S.visita.sujo&&!b.dataset.certeza){b.dataset.certeza=1;b.textContent='Descartar o que digitei?';return;}
+      voltar();
+    }else{
+      if(S.tela!==para) S.hist.push(S.tela);
+      if(para==='painel') abrirPainel();
+      else if(para==='relatorio') abrirRelatorio();
+      else{S.tela='rota';S.visita=null;desenhar();}
+    }
   };});
   faixa();
+}
+function voltar(){
+  var para=S.hist.pop()||'rota';
+  while(para==='visita') para=S.hist.pop()||'rota';
+  S.visita=null;
+  if(para==='painel') abrirPainel();
+  else if(para==='relatorio') abrirRelatorio();
+  else{S.tela='rota';desenhar();}
 }
 function seletorArea(){
   return '<label>Área<select id="area"><option value="">Selecione a área</option>'+S.dados.areas.map(function(a){
@@ -378,9 +435,11 @@ function telaRota(){
     var s=situacao(p.posto);
     var faltam=ehBase(p.posto)&&s.c===''?faltamNaArea(a):[];
     if(faltam.length) s={t:faltam.length===1?'Falta 1 posto':'Faltam '+faltam.length+' postos',c:'trava'};
+    else if(s.c===''&&pulado(a,p.posto)) s={t:'Aguarda o anterior',c:'espera'};
     return '<div class="parada"><div class="trilho"><span class="'+(s.c==='ok'||s.c==='fila'?'feito':'')+'">'+(i+1)+'</span><i></i></div>'+
       '<button data-posto="'+p.posto+'"'+(s.c===''?'':' disabled')+'>'+nomePosto(p.posto)+'<em class="'+s.c+'">'+s.t+'</em></button></div>';
   }).join('')+'</div>';
+  if(a&&S.dados.exigirOrdem) corpo+='<small>Os postos são liberados um por vez, na ordem da rota.</small>';
   if(a&&a.postos.some(function(p){return ehBase(p.posto)&&situacao(p.posto).c==='';})&&faltamNaArea(a).length)
     corpo+='<div class="aviso">O fechamento do caixa é liberado quando nenhum posto da área estiver pendente. Se não houve coleta, registre o posto como "Sem movimento" ou "Posto fechado".</div>';
   el.innerHTML=cabecalho('Minha rota')+'<main>'+corpo+'</main>';
@@ -394,12 +453,14 @@ function telaRota(){
   el.querySelectorAll('[data-corrigir]').forEach(function(b){b.onclick=function(){
     var x=S.fila.filter(function(i){return i.id===b.dataset.corrigir;})[0], r=x.registro;
     S.area=String(r.area);
-    S.visita={id:r.id,data:r.data,posto:r.posto,campos:JSON.parse(JSON.stringify(r.campos)),fotos:Object.assign({},r.fotos),motoqueiro:r.motoqueiro,chip:r.fotos.FOTO_POSTO_FECHADO?'fechado':'',mais:true,erro:x.erro};
-    S.tela='visita';desenhar();
+    S.visita={id:r.id,data:r.data,posto:r.posto,campos:JSON.parse(JSON.stringify(r.campos)),fotos:Object.assign({},r.fotos),motoqueiro:r.motoqueiro,chip:r.campos.situacao||'',mais:true,erro:x.erro};
+    S.visita.campos.insumos=S.visita.campos.insumos||{};S.visita.campos.obsInsumos=S.visita.campos.obsInsumos||'';
+    S.hist.push('rota');S.tela='visita';desenhar();
   };});
 }
 function novaVisita(posto){
-  S.visita={id:null,data:null,posto:posto,campos:{insumos:{}},fotos:{},motoqueiro:'',chip:'',mais:false,erro:''};
+  S.visita={id:null,data:null,posto:posto,campos:{insumos:{},obsInsumos:''},fotos:{},motoqueiro:'',chip:'',mais:false,erro:''};
+  if(S.tela!=='visita') S.hist.push(S.tela);
   S.tela='visita';desenhar();window.scrollTo(0,0);
 }
 
@@ -413,8 +474,10 @@ function telaVisita(){
   var p=v&&a&&a.postos.filter(function(x){return x.posto===v.posto;})[0];
   var opcoes=a?a.postos.filter(function(x){return (v&&x.posto===v.posto)||situacao(x.posto).c==='';}):[];
   var h=seletorArea()+'<label>Posto<select id="posto"><option value="">Selecione o posto</option>'+opcoes.map(function(x){
-    var n=ehBase(x.posto)&&!(p&&x.posto===p.posto)?faltamNaArea(a).length:0;
-    return '<option value="'+x.posto+'"'+(p&&x.posto===p.posto?' selected':'')+(n?' disabled':'')+'>'+nomePosto(x.posto)+(n?' (faltam '+n+')':'')+'</option>';}).join('')+'</select></label>';
+    var atual=p&&x.posto===p.posto;
+    var n=ehBase(x.posto)&&!atual?faltamNaArea(a).length:0;
+    var espera=!atual&&pulado(a,x.posto);
+    return '<option value="'+x.posto+'"'+(atual?' selected':'')+(n||espera?' disabled':'')+'>'+nomePosto(x.posto)+(n?' (faltam '+n+')':espera?' (aguarda o anterior)':'')+'</option>';}).join('')+'</select></label>';
   if(!p){h+='<div class="bloco">Os campos aparecem depois que o posto é escolhido.</div>';}
   else{
     if(S.sessao.usuario.perfil==='escritorio'){
@@ -424,22 +487,28 @@ function telaVisita(){
     if(ehBase(p.posto)){
       h+='<div class="bloco"><h2>Fechamento da área</h2>'+total('tArea','Dinheiro recebido na área hoje')+
         '<div class="aviso" id="provisorio" hidden>Total provisório: há registros ainda não enviados. O valor é conferido de novo no envio.</div>'+
-        '<div class="grade">'+campo('kmr','KM rodado')+campo('alu','Aluguel da moto')+campo('ped','Pedágio')+campo('ent','Dinheiro entregue')+'</div>'+
+        '<div class="grade">'+campo('kmr','KM rodado')+campo('alu','Aluguel da moto')+campo('ped','Pedágio')+campo('ent','Dinheiro entregue')+campo('dep','Depósito bancário')+'</div>'+
         total('tComb','Combustível (KM × R$ 0,25)')+total('tMoto','Débito do motoqueiro')+'<div class="grade" id="fotos"></div></div>';
     }else{
-      h+='<div class="chips">'+[['mov','Sem movimento'],['mat','Sem material'],['fechado','Posto fechado']].map(function(c){
+      h+='<div class="chips">'+[['mov','Sem movimento'],['fechado','Posto fechado']].map(function(c){
           return '<button type="button" data-chip="'+c[0]+'" aria-pressed="'+(v.chip===c[0])+'">'+c[1]+'</button>';}).join('')+'</div>'+
-        '<div class="bloco"><h2>Requisição e insumos</h2><div class="grade">'+campo('req','Requisição',true)+campo('mov','Movimento do envio')+'</div>'+
+        '<div class="bloco" id="blocoReq"><h2>Requisição e insumos</h2><div class="grade">'+campo('req','Requisição',true)+campo('mov','Movimento do envio')+'</div>'+
         '<div class="aviso" id="semReq">Informe a requisição para liberar os insumos e o movimento.</div>'+
         '<div id="insumos">'+p.insumos.map(function(n){
-          return '<div class="insumo"><svg width="16" height="38" viewBox="0 0 16 38" aria-hidden="true"><path d="M3 9V29a5 5 0 0010 0V9" fill="#fff" stroke="#8A9B96" stroke-width="1.5"/><rect x="1" y="1" width="14" height="10" rx="2" fill="'+(INSUMOS_COR[n]||'#C9D3D0')+'"/></svg>'+
-            '<b>'+esc(n.charAt(0)+n.slice(1).toLowerCase())+'</b><button type="button" data-ins="'+esc(n)+'" data-d="-1" aria-label="Diminuir '+esc(n)+'">−</button><output>'+(v.campos.insumos[n]||0)+'</output><button type="button" class="mais" data-ins="'+esc(n)+'" data-d="1" aria-label="Aumentar '+esc(n)+'">+</button></div>';
-        }).join('')+'</div></div>'+
+          var nome=esc(n.charAt(0)+n.slice(1).toLowerCase());
+          return '<div class="item"><div class="insumo"><svg width="16" height="38" viewBox="0 0 16 38" aria-hidden="true"><path d="M3 9V29a5 5 0 0010 0V9" fill="#fff" stroke="#8A9B96" stroke-width="1.5"/><rect x="1" y="1" width="14" height="10" rx="2" fill="'+(INSUMOS_COR[n]||'#C9D3D0')+'"/></svg>'+
+            '<b>'+nome+'</b><button type="button" data-ins="'+esc(n)+'" data-d="-1" aria-label="Diminuir '+nome+'">−</button>'+
+            '<input inputmode="numeric" data-qtd="'+esc(n)+'" aria-label="Quantidade de '+nome+'" placeholder="0" value="'+esc(v.campos.insumos[n]||'')+'" autocomplete="off">'+
+            '<button type="button" class="mais" data-ins="'+esc(n)+'" data-d="1" aria-label="Aumentar '+nome+'">+</button></div></div>';
+        }).join('')+
+        (p.insumos.length?'<label>Obs insumos<input id="obsIns" list="motivos" maxlength="300" value="'+esc(v.campos.obsInsumos||'')+'"></label>'+
+          '<datalist id="motivos"><option value="Posto não precisou"><option value="Sem estoque"></datalist>'+
+          '<small>Preencha a quantidade de pelo menos um insumo. Se não entregou nenhum, explique em Obs insumos.</small>':'')+'</div></div>'+
         '<div class="bloco"><h2>Pagamento</h2><div class="grade">'+campo('din','Dinheiro')+campo('pix','Pix')+campo('car','Cartão')+'</div>'+
         '<button type="button" class="contorno" id="verMais" aria-expanded="'+v.mais+'">Outros ajustes (atrasado, crédito, repetição...)</button>'+
         '<div class="grade" id="ajustes">'+AJUSTES.map(function(x){return campo(x[0],x[1]);}).join('')+'</div>'+
         total('tDeb','Débito restante')+'<span class="selo" id="selo"></span></div>'+
-        '<div class="bloco"><h2>KM e fotos</h2><div class="grade">'+campo('km','KM atual',true)+'</div><div class="grade" id="fotos"></div></div>';
+        '<div class="bloco"><h2>KM e fotos</h2><div class="grade">'+campo('km','KM atual',true)+'</div><small id="kmAnt"></small><div class="grade" id="fotos"></div></div>';
     }
     h+='<label>Observação<textarea id="obs" rows="2" maxlength="500">'+esc(v.campos.obs||'')+'</textarea></label>'+
       '<div class="erro" role="alert" id="erro"></div><button class="principal" id="salvar">Salvar</button>';
@@ -452,20 +521,25 @@ function telaVisita(){
   el.querySelectorAll('[data-campo]').forEach(function(i){i.oninput=function(){v.campos[i.dataset.campo]=i.value;recalcular();};});
   $('obs').oninput=function(){v.campos.obs=this.value;recalcular();};
   if($('motoqueiro')) $('motoqueiro').onchange=function(){v.motoqueiro=this.value;};
+  el.querySelector('main').addEventListener('input',function(){v.sujo=true;});
   el.querySelectorAll('[data-chip]').forEach(function(b){b.onclick=function(){
-    var textos={mov:'Não teve movimento',mat:'Não teve material',fechado:'Posto fechado'};
+    var textos={mov:'Não teve movimento',fechado:'Posto fechado'};
     var obs=$('obs'), atual=obs.value, antigo=textos[v.chip];
-    v.chip=v.chip===b.dataset.chip?'':b.dataset.chip;
+    v.chip=v.chip===b.dataset.chip?'':b.dataset.chip;v.sujo=true;
     if(!atual||atual===antigo) obs.value=textos[v.chip]||'';
     v.campos.obs=obs.value;
-    if(v.chip!=='fechado') delete v.fotos.FOTO_POSTO_FECHADO;
     el.querySelectorAll('[data-chip]').forEach(function(x){x.setAttribute('aria-pressed',x.dataset.chip===v.chip);});
     desenharFotos();recalcular();
   };});
   el.querySelectorAll('[data-ins]').forEach(function(b){b.onclick=function(){
-    var n=b.dataset.ins, q=Math.max(0,(v.campos.insumos[n]||0)+Number(b.dataset.d));
-    v.campos.insumos[n]=q;b.parentNode.querySelector('output').textContent=q;
+    var n=b.dataset.ins, q=Math.max(0,(Number(v.campos.insumos[n])||0)+Number(b.dataset.d));
+    v.campos.insumos[n]=q;v.sujo=true;b.parentNode.querySelector('input').value=q||'';recalcular();
   };});
+  el.querySelectorAll('[data-qtd]').forEach(function(i){i.oninput=function(){
+    i.value=i.value.replace(/\D/g,'').slice(0,4);
+    v.campos.insumos[i.dataset.qtd]=Number(i.value)||0;recalcular();
+  };});
+  if($('obsIns')) $('obsIns').oninput=function(){v.campos.obsInsumos=this.value;recalcular();};
   if($('verMais')) $('verMais').onclick=function(){v.mais=!v.mais;this.setAttribute('aria-expanded',v.mais);recalcular();};
   $('salvar').onclick=salvar;
   desenharFotos();recalcular();
@@ -481,7 +555,6 @@ function fotoLista(){
   l.push(['FOTO_CADERNO','Caderno'],['FOTO_INSUMOS_ENTREGUES','Protocolo de insumos'],['FOTO_COMPROVANTES_DIVERSOS','Comprovantes diversos']);
   if(cent(v.campos.pix)>0) l.push(['FOTO_COMPROVANTE PIX','Comprovante Pix']);
   if(cent(v.campos.car)>0) l.push(['FOTO_COMPROVANTE CARTÃO','Comprovante do cartão']);
-  if(v.chip==='fechado') l.push(['FOTO_POSTO_FECHADO','Posto fechado']);
   return l;
 }
 var fotosNaTela='';
@@ -511,16 +584,27 @@ function reduzir(arquivo){
     img.src=url;
   });
 }
-function semKm(){var v=S.visita;return !!v.fotos.FOTO_POSTO_FECHADO||/(não|nao|n) (teve|tem)/i.test(v.campos.obs||'');}
+function semKm(){
+  var v=S.visita;
+  return v.chip==='fechado';
+}
+function semRequisicao(){return S.visita.chip==='fechado'||S.visita.chip==='mov';}
+function requisicao(){return semRequisicao()?0:num(S.visita.campos.req);}
 function saldo(){
-  var c=S.visita.campos, req=num(c.req)>0;
-  return (req?cent(c.mov):0)+cent(c.atr)+cent(c.out)+cent(c.cred)-cent(c.din)-cent(c.pix)-cent(c.car)-cent(c.col)-cent(c.desc)-cent(c.rep);
+  var c=S.visita.campos, req=requisicao()>0;
+  return (req?cent(c.mov):0)+cent(c.atr)+cent(c.out)+cent(c.cred)-cent(c.din)-cent(c.pix)-cent(c.car)-cent(c.col)-cent(c.desc)-cent(c.rep)-cent(c.acordo);
 }
 function fechamento(){
   var c=S.visita.campos, area=S.visita.posto-200;
   var tot=dinheiroDaArea(area,S.visita.posto), comb=Math.round((num(c.kmr)||0)*25);
   var limite=tot-comb-cent(c.ped)-cent(c.alu);
-  return {total:tot,comb:comb,limite:limite,debito:limite-cent(c.ent)};
+  var repassado=cent(c.ent)+cent(c.dep);
+  return {total:tot,comb:comb,limite:limite,repassado:repassado,debito:limite-repassado};
+}
+function doDiaAtual(){var d=S.visita.data;return !d||new Date(d).toDateString()===new Date().toDateString();}
+function faltaInsumo(){
+  var v=S.visita, p=areaAtual().postos.filter(function(x){return x.posto===v.posto;})[0];
+  return p.insumos.length>0&&!p.insumos.some(function(n){return Number(v.campos.insumos[n])>0;})&&!String(v.campos.obsInsumos||'').trim();
 }
 function recalcular(){
   var v=S.visita;
@@ -531,36 +615,48 @@ function recalcular(){
     $('provisorio').hidden=!minhaFila().length;
     return;
   }
-  var req=num(v.campos.req)>0;
+  var req=requisicao()>0;
+  $('blocoReq').hidden=semRequisicao();
   $('c_mov').disabled=!req;$('semReq').hidden=req;$('insumos').hidden=!req;$('ajustes').hidden=!v.mais;
+  if($('obsIns')) $('obsIns').classList.toggle('falta',req&&faltaInsumo());
   var d=saldo();$('tDeb').textContent=brl(d);
   var st=!(req&&String(v.campos.mov||'').trim())?['SEM MOVIMENTO LANÇADO','#E9EFED','#3F504B']:d>0?['EM ABERTO','#FBE4D8','#8A3B12']:d===0?['QUITADO','#DDF2E7','#0B5737']:['VALOR DIGITADO A MAIS','#FBE3E0','#8A1C12'];
   var s=$('selo');s.textContent=st[0];s.style.background=st[1];s.style.color=st[2];
   $('r_km').textContent=semKm()?'KM atual (opcional)':'KM atual (obrigatório)';
+  var ant=doDiaAtual()?kmAnterior(areaAtual(),v.posto):null;
+  $('kmAnt').textContent=ant?'KM do posto anterior ('+ant.posto+'): '+ant.km:'';
   if(fotoLista().map(function(x){return x[0];}).join()!==fotosNaTela) desenharFotos();
 }
+var NUMEROS_BASE=['kmr','alu','ped','ent','dep'];
+var NUMEROS_VISITA=['req','mov','din','pix','car','km','atr','cred','desc','rep','col','out','acordo'];
 function validar(){
   var v=S.visita, c=v.campos, e=[];
-  var nomes={req:'Requisição',mov:'Movimento do envio',din:'Dinheiro',pix:'Pix',car:'Cartão',km:'KM atual',kmr:'KM rodado',alu:'Aluguel da moto',ped:'Pedágio',ent:'Dinheiro entregue'};
+  var nomes={req:'Requisição',mov:'Movimento do envio',din:'Dinheiro',pix:'Pix',car:'Cartão',km:'KM atual',kmr:'KM rodado',alu:'Aluguel da moto',ped:'Pedágio',ent:'Dinheiro entregue',dep:'Depósito bancário'};
   AJUSTES.forEach(function(x){nomes[x[0]]=x[1];});
-  var usados=ehBase(v.posto)?['kmr','alu','ped','ent']:['req','mov','din','pix','car','km','atr','cred','desc','rep','col','out'];
-  usados.forEach(function(k){
+  (ehBase(v.posto)?NUMEROS_BASE:NUMEROS_VISITA).forEach(function(k){
     var n=num(c[k]);
     if(n!==''&&(isNaN(n)||(n<0&&k!=='desc'))) e.push('Valor inválido em '+nomes[k]+'.');
   });
   if(S.sessao.usuario.perfil==='escritorio'&&!v.motoqueiro) e.push('Escolha o motoqueiro.');
   if(ehBase(v.posto)){
-    var faltam=!v.data||new Date(v.data).toDateString()===new Date().toDateString()?faltamNaArea(areaAtual()):[];
+    var faltam=doDiaAtual()?faltamNaArea(areaAtual()):[];
     if(faltam.length) e.push(textoFaltam(faltam));
     var f=fechamento();
-    if(cent(c.ent)>0&&cent(c.ent)>f.limite) e.push('Dinheiro entregue maior que o disponível: '+brl(f.limite)+'.');
+    if(f.repassado>0&&f.repassado>f.limite) e.push('Dinheiro entregue + depósito maior que o disponível: '+brl(f.limite)+'.');
   }else{
-    var req=num(c.req);
+    var antes=doDiaAtual()?pulado(areaAtual(),v.posto):0;
+    if(antes) e.push('Registre antes o posto '+antes+'.');
+    var req=requisicao();
     if(req!==''&&(req>100||req%1)) e.push('Requisição deve ser um número inteiro de 0 a 100.');
-    if(req>0&&num(c.mov)==='') e.push('Informe o movimento do envio.');
+    if(req>0){
+      if(num(c.mov)==='') e.push('Informe o movimento do envio.');
+      if(faltaInsumo()) e.push('Informe a quantidade de pelo menos um insumo ou preencha Obs insumos.');
+    }
     if(saldo()<-1) e.push('O saldo ficou negativo. Revise os valores informados.');
-    if(num(c.km)===''&&!semKm()) e.push('Informe o KM atual.');
-    if(v.chip==='fechado'&&!v.fotos.FOTO_POSTO_FECHADO) e.push('Tire a foto do posto fechado.');
+    var km=num(c.km);
+    if(km===''&&!semKm()) e.push('Informe o KM atual.');
+    var ant=doDiaAtual()?kmAnterior(areaAtual(),v.posto):null;
+    if(km!==''&&ant&&km<ant.km) e.push('KM atual menor que o do posto anterior ('+ant.posto+': '+ant.km+').');
   }
   return e;
 }
@@ -569,10 +665,13 @@ function salvar(){
   if(e.length) return mostrarErro(e.join(' '));
   var b=$('salvar');b.disabled=true;
   var agora=new Date(v.data||Date.now());
-  var campos={obs:v.campos.obs||'',insumos:v.campos.insumos};
-  var usados=ehBase(v.posto)?['kmr','alu','ped','ent']:['req','mov','din','pix','car','km','atr','cred','desc','rep','col','out'];
+  var campos={obs:v.campos.obs||'',insumos:v.campos.insumos,obsInsumos:v.campos.obsInsumos,situacao:v.chip};
+  var usados=ehBase(v.posto)?NUMEROS_BASE:NUMEROS_VISITA;
   usados.forEach(function(k){var n=num(v.campos[k]);campos[k]=n===''?'':String(n).replace('.',',');});
-  if(!ehBase(v.posto)&&!(num(v.campos.req)>0)){campos.mov='';campos.insumos={};}
+  if(!ehBase(v.posto)){
+    if(semRequisicao()) campos.req='';
+    if(!(requisicao()>0)){campos.mov='';campos.insumos={};campos.obsInsumos='';}
+  }
   var fotos={};fotoLista().forEach(function(f){if(v.fotos[f[0]]) fotos[f[0]]=v.fotos[f[0]];});
   var id=v.id||'POSTO_'+v.posto+'-'+doisDigitos(agora.getDate())+'-'+doisDigitos(agora.getMonth()+1)+'-'+agora.getFullYear()+'-'+hex8();
   // o servidor recebe números com ponto decimal
@@ -581,7 +680,8 @@ function salvar(){
   var registro={id:id,data:agora.toISOString(),area:Number(S.area),posto:v.posto,motoqueiro:v.motoqueiro,campos:envio,fotos:fotos};
   var dia=agora.getFullYear()+'-'+doisDigitos(agora.getMonth()+1)+'-'+doisDigitos(agora.getDate());
   gravarFila({id:id,email:S.sessao.usuario.email,dia:dia,registro:registro,erro:''}).then(function(){
-    S.visita=null;S.tela='rota';desenhar();window.scrollTo(0,0);enviarFila();
+    S.visita=null;S.tela='rota';if(S.hist[S.hist.length-1]==='rota') S.hist.pop();
+    desenhar();window.scrollTo(0,0);enviarFila();
   });
 }
 
@@ -627,7 +727,7 @@ function telaPainel(){
   ligarCabecalho();
   $('dia').onchange=function(){if(this.value){S.dia=this.value;abrirPainel();}};
   $('filtro').onchange=function(){S.filtro=this.value;telaPainel();};
-  if($('verRel')) $('verRel').onclick=function(){S.rel.tipo='dia';S.rel.dia=this.dataset.dia;abrirRelatorio();};
+  if($('verRel')) $('verRel').onclick=function(){S.rel.tipo='parados';S.rel.periodo='dia';S.rel.dia=this.dataset.dia;S.hist.push('painel');abrirRelatorio();};
   if($('verPostos')) $('verPostos').onclick=function(){S.todosPostos=!S.todosPostos;telaPainel();};
 }
 
@@ -670,19 +770,99 @@ function blocoAlertas(){
 }
 
 /* ---------- relatórios ---------- */
+var TUBOS_E_INSUMOS=['TUBO SECO','TUBO HEMOGRAMA','TUBO GLICOSE','TUBO TPAE','SWAB','UROCULTURA','CITOLOGIA','SUMÁRIO','FEZES','SERINGA 5ML','SERINGA 10ML','AGULHA A VÁCUO'];
+// colunas: [título, tipo] com tipo 't' texto, 'n' número, 'r' reais. "soma" = colunas totalizadas.
+function visitasNormais(l){return l.filter(function(v){return !v.base;});}
+function fechamentos(l){return l.filter(function(v){return v.base;});}
+function porPosto(l){
+  var p={};
+  l.forEach(function(v){(p[v.posto]=p[v.posto]||{posto:v.posto,area:v.area,l:[]}).l.push(v);});
+  return Object.keys(p).map(function(k){return p[k];});
+}
+function somaDe(l,k){return Math.round(l.reduce(function(s,v){return s+(v[k]||0)*100;},0))/100;}
+function diaCurto(d){return d.slice(8)+'/'+d.slice(5,7);}
+function lancamentos(filtro,colunas){
+  return function(l){
+    var cols=[['Data','t'],['Posto','t'],['Área','t'],['Motoqueiro','t']].concat(colunas.map(function(c){return [c[0],c[1]];}));
+    return {col:cols,
+      lin:visitasNormais(l).filter(filtro).map(function(v){
+        return [diaBR(v.dia),v.posto,v.area,v.motoqueiro].concat(colunas.map(function(c){return c[2](v);}));}),
+      soma:cols.map(function(c,i){return c[1]==='r'?i:-1;}).filter(function(i){return i>=0;})};
+  };
+}
+function campoV(k){return function(v){return v[k];};}
+var RELATORIOS={
+  parados:['Postos sem movimento ou fechados',function(l,umDia){
+    var parados=visitasNormais(l).filter(function(v){return v.tipo;});
+    if(umDia) return {col:[['Data','t'],['Hora','t'],['Posto','t'],['Área','t'],['Motoqueiro','t'],['Situação','t'],['Observação','t']],
+      lin:parados.map(function(v){return [diaBR(v.dia),v.hora,v.posto,v.area,v.motoqueiro,v.tipo,v.obs];})};
+    var visitas={};visitasNormais(l).forEach(function(v){visitas[v.posto]=(visitas[v.posto]||0)+1;});
+    return {col:[['Posto','t'],['Área','t'],['Sem movimento','n'],['Fechado','n'],['Visitas no período','n'],['Dias (F = fechado)','t']],soma:[2,3,4],
+      lin:porPosto(parados).sort(function(a,b){return b.l.length-a.l.length||a.posto-b.posto;}).map(function(p){
+        var f=p.l.filter(function(v){return v.tipo==='Fechado';}).length;
+        return [p.posto,p.area,p.l.length-f,f,visitas[p.posto],p.l.map(function(v){return diaCurto(v.dia)+(v.tipo==='Fechado'?' F':'');}).join(', ')];})};
+  }],
+  debito:['Postos em débito',lancamentos(function(v){return v.debito>0;},[['Movimento','r',campoV('mov')],['Débito lançado','r',campoV('debito')],['Observação','t',campoV('obs')]])],
+  cartao:['Pagamentos em cartão',lancamentos(function(v){return v.car>0;},[['Movimento','r',campoV('mov')],['Pago em cartão','r',campoV('car')]])],
+  pix:['Pagamentos em Pix',lancamentos(function(v){return v.pix>0;},[['Movimento','r',campoV('mov')],['Pago em Pix','r',campoV('pix')]])],
+  acordo:['Descontos de acordo',lancamentos(function(v){return v.acordo>0;},[['Movimento','r',campoV('mov')],['Desconto acordo','r',campoV('acordo')],['Observação','t',campoV('obs')]])],
+  recebimentos:['Recebimentos por posto',function(l){
+    return {col:[['Posto','t'],['Área','t'],['Movimento','r'],['Dinheiro','r'],['Pix','r'],['Cartão','r'],['Coletora','r'],['Recebido atrasado','r'],['Débito lançado','r']],soma:[2,3,4,5,6,7,8],
+      lin:porPosto(visitasNormais(l)).map(function(p){return [p.posto,p.area].concat(['mov','din','pix','car','col','atr','debito'].map(function(k){return somaDe(p.l,k);}));})
+        .filter(function(x){return x.slice(2).some(function(n){return n;});})};
+  }],
+  movimento:['Requisições e movimento por posto',function(l){
+    return {col:[['Posto','t'],['Área','t'],['Visitas','n'],['Requisições','n'],['Movimento','r'],['Média por visita','r']],soma:[2,3,4],
+      lin:porPosto(visitasNormais(l)).map(function(p){var m=somaDe(p.l,'mov');return [p.posto,p.area,p.l.length,somaDe(p.l,'req'),m,Math.round(m/p.l.length*100)/100];})
+        .sort(function(a,b){return b[4]-a[4];})};
+  }],
+  insumos:['Insumos entregues por posto',function(l){
+    var usados=TUBOS_E_INSUMOS.filter(function(n){return l.some(function(v){return v.insumos[n];});});
+    return {col:[['Posto','t'],['Área','t']].concat(usados.map(function(n){return [n.charAt(0)+n.slice(1).toLowerCase(),'n'];})),
+      soma:usados.map(function(n,i){return i+2;}),
+      lin:porPosto(visitasNormais(l).filter(function(v){return Object.keys(v.insumos).length;})).map(function(p){
+        return [p.posto,p.area].concat(usados.map(function(n){return p.l.reduce(function(s,v){return s+(v.insumos[n]||0);},0);}));})};
+  }],
+  motivos:['Observações de insumos',lancamentos(function(v){return v.obsIns;},[['Obs insumos','t',campoV('obsIns')]])],
+  aluguel:['Aluguel de moto pago',function(l){
+    return {col:[['Data','t'],['Área','t'],['Motoqueiro','t'],['Aluguel','r']],soma:[3],
+      lin:fechamentos(l).filter(function(v){return v.alu>0;}).map(function(v){return [diaBR(v.dia),v.area,v.motoqueiro,v.alu];})};
+  }],
+  km:['KM e combustível',function(l){
+    return {col:[['Data','t'],['Área','t'],['Motoqueiro','t'],['Primeiro KM','n'],['Último KM','n'],['KM rodado informado','n'],['Combustível','r'],['Pedágio','r']],soma:[5,6,7],
+      lin:fechamentos(l).map(function(v){
+        var kms=l.filter(function(x){return !x.base&&x.dia===v.dia&&x.area===v.area&&x.km!=='';}).map(function(x){return x.km;});
+        return [diaBR(v.dia),v.area,v.motoqueiro,kms.length?Math.min.apply(null,kms):'',kms.length?Math.max.apply(null,kms):'',v.kmr,v.comb,v.ped];})};
+  }],
+  caixa:['Fechamento de caixa',function(l){
+    var k=['total','comb','ped','alu','ent','dep','debMoto'];
+    return {col:[['Data','t'],['Área','t'],['Motoqueiro','t'],['Dinheiro da área','r'],['Combustível','r'],['Pedágio','r'],['Aluguel','r'],['Entregue','r'],['Depósito','r'],['Débito do motoqueiro','r']],soma:[3,4,5,6,7,8,9],
+      lin:fechamentos(l).map(function(v){return [diaBR(v.dia),v.area,v.motoqueiro].concat(k.map(function(x){return v[x];}));})};
+  }]
+};
+function intervalo(){
+  var r=S.rel;
+  if(r.periodo==='dia') return [r.dia,r.dia];
+  if(r.periodo==='mes'){
+    var p=r.mes.split('-'), fim=new Date(Number(p[0]),Number(p[1]),0).getDate();
+    return [r.mes+'-01',r.mes+'-'+doisDigitos(fim)];
+  }
+  return [r.de,r.ate];
+}
 function abrirRelatorio(){
   var r=S.rel;
   S.tela='relatorio';
-  r.dia=r.dia||hoje();r.mes=r.mes||hoje().slice(0,7);r.dados=null;r.erro='';
+  r.dia=r.dia||hoje();r.mes=r.mes||hoje().slice(0,7);r.de=r.de||hoje().slice(0,8)+'01';r.ate=r.ate||hoje();
+  r.dados=null;r.erro='';
+  var i=intervalo(), chave=i.join();
+  if(i[0]>i[1]){r.erro='A data inicial é depois da data final.';return telaRelatorio();}
   telaRelatorio();
-  var ref=r.tipo==='dia'?r.dia:r.mes, tipo=r.tipo;
-  var atual=function(){return r.tipo===tipo&&(tipo==='dia'?r.dia:r.mes)===ref;};
-  chamar('relatorio',{token:S.sessao.token,tipo:tipo,ref:ref}).then(function(d){
-    if(!atual()) return;
+  chamar('relatorio',{token:S.sessao.token,de:i[0],ate:i[1]}).then(function(d){
+    if(intervalo().join()!==chave) return;
     r.dados=d;if(S.tela==='relatorio') telaRelatorio();
   },function(e){
     if(e.codigo==='SESSAO') return sairLocal(e.message);
-    if(!atual()) return;
+    if(intervalo().join()!==chave) return;
     r.erro=e.message;if(S.tela==='relatorio') telaRelatorio();
   });
 }
@@ -691,62 +871,70 @@ function meses(){
   for(var i=0;i<12;i++){var m=new Date(d.getFullYear(),d.getMonth()-i,1);l.push(m.getFullYear()+'-'+doisDigitos(m.getMonth()+1));}
   return l;
 }
-function linhasRelatorio(){
-  var d=S.rel.dados;
-  if(d.tipo==='dia') return [['Data','Hora','Posto','Área','Motoqueiro','Situação','Observação']].concat(d.itens.map(function(v){
-    return [diaBR(v.dia),v.hora,v.posto,v.area,v.motoqueiro,v.tipo,v.observacao];}));
-  var p={};
-  d.itens.forEach(function(v){
-    var x=p[v.posto]||(p[v.posto]={area:v.area,sem:0,fech:0,dias:[]});
-    if(v.tipo==='Fechado') x.fech++;else x.sem++;
-    x.dias.push(v.dia.slice(8)+(v.tipo==='Fechado'?' (F)':''));
-  });
-  return [['Posto','Área','Sem movimento','Fechado','Visitas no mês','Dias']].concat(Object.keys(p).sort(function(a,b){
-    return (p[b].sem+p[b].fech)-(p[a].sem+p[a].fech)||a-b;
-  }).map(function(k){return [Number(k),p[k].area,p[k].sem,p[k].fech,d.visitasPorPosto[k],p[k].dias.join(', ')];}));
+function montarRelatorio(){
+  var i=intervalo();
+  var t=RELATORIOS[S.rel.tipo][1](S.rel.dados.registros,i[0]===i[1]);
+  t.soma=t.soma||[];
+  t.totais=t.soma.length&&t.lin.length?t.col.map(function(c,j){
+    if(t.soma.indexOf(j)<0) return j===0?'Total':'';
+    return Math.round(t.lin.reduce(function(s,x){return s+(Number(x[j])||0)*100;},0))/100;
+  }):null;
+  return t;
 }
+function formato(v,tipo){return tipo==='r'&&v!==''?brl(Math.round(v*100)):v;}
 function tituloRelatorio(){
-  var r=S.rel;
-  return 'Postos sem movimento ou fechados — '+(r.tipo==='dia'?diaBR(r.dia):r.mes.split('-').reverse().join('/'));
+  var i=intervalo();
+  return RELATORIOS[S.rel.tipo][0]+' — '+(i[0]===i[1]?diaBR(i[0]):diaBR(i[0])+' a '+diaBR(i[1]));
 }
-function baixarCSV(){
-  var texto=linhasRelatorio().map(function(l){
-    return l.map(function(c){
-      var t=String(c);
-      if(/^[=+\-@]/.test(t)) t="'"+t;
-      return '"'+t.replace(/"/g,'""')+'"';
+function textoCSV(t){
+  var linhas=[t.col.map(function(c){return c[0];})].concat(t.lin,t.totais?[t.totais]:[]);
+  return linhas.map(function(l,n){
+    return l.map(function(c,j){
+      var s=String(c);
+      if(n&&t.col[j][1]==='r'&&c!=='') s=Number(c).toFixed(2).replace('.',',');
+      else if(/^[=+\-@]/.test(s)) s="'"+s;
+      return '"'+s.replace(/"/g,'""')+'"';
     }).join(';');
   }).join('\r\n');
-  var a=document.createElement('a');
-  a.href=URL.createObjectURL(new Blob(['\ufeff'+texto],{type:'text/csv;charset=utf-8'}));
-  a.download='postos-sem-movimento-'+(S.rel.tipo==='dia'?S.rel.dia:S.rel.mes)+'.csv';
+}
+function baixarCSV(){
+  var i=intervalo(), a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob(['\ufeff'+textoCSV(montarRelatorio())],{type:'text/csv;charset=utf-8'}));
+  a.download=S.rel.tipo+'-'+i[0]+(i[0]===i[1]?'':'-a-'+i[1])+'.csv';
   document.body.appendChild(a);a.click();a.remove();
 }
+function data(id,rotulo,valor){return '<label>'+rotulo+'<input type="date" id="'+id+'" value="'+valor+'"></label>';}
+function opcao(v,t,atual){return '<option value="'+v+'"'+(v===atual?' selected':'')+'>'+t+'</option>';}
 function telaRelatorio(){
   var r=S.rel, d=r.dados;
-  var h='<div class="grade filtros"><label>Tipo<select id="tipoRel"><option value="dia"'+(r.tipo==='dia'?' selected':'')+'>Relatório do dia</option><option value="mes"'+(r.tipo==='mes'?' selected':'')+'>Relatório do mês</option></select></label>'+
-    (r.tipo==='dia'?'<label>Dia<input type="date" id="refRel" value="'+r.dia+'"></label>'
-      :'<label>Mês<select id="refRel">'+meses().map(function(m){return '<option value="'+m+'"'+(m===r.mes?' selected':'')+'>'+m.split('-').reverse().join('/')+'</option>';}).join('')+'</select></label>')+'</div>'+
+  var h='<div class="grade filtros"><label>Tipo de relatório<select id="tipoRel">'+Object.keys(RELATORIOS).map(function(k){return opcao(k,RELATORIOS[k][0],r.tipo);}).join('')+'</select></label>'+
+    '<label>Período<select id="periodoRel">'+opcao('dia','Um dia',r.periodo)+opcao('mes','Um mês',r.periodo)+opcao('intervalo','Data inicial e final',r.periodo)+'</select></label>'+
+    (r.periodo==='dia'?data('diaRel','Dia',r.dia)
+      :r.periodo==='mes'?'<label>Mês<select id="mesRel">'+meses().map(function(m){return opcao(m,m.split('-').reverse().join('/'),r.mes);}).join('')+'</select></label>'
+      :data('deRel','Data inicial',r.de)+data('ateRel','Data final',r.ate))+'</div>'+
     '<h2 class="so-impressao">'+tituloRelatorio()+'</h2>';
   if(r.erro) h+='<div class="erro">'+esc(r.erro)+'</div>';
   else if(!d) h+='<div class="bloco">Carregando...</div>';
   else{
-    var f=d.itens.filter(function(v){return v.tipo==='Fechado';}).length;
-    h+='<div class="grade">'+[['Visitas',d.visitas],['Sem movimento',d.itens.length-f],['Fechado',f]].map(function(x){
-      return '<div class="bloco" style="gap:2px"><span>'+x[0]+'</span><strong style="font-size:22px">'+x[1]+'</strong></div>';}).join('')+'</div>';
-    if(!d.itens.length) h+='<div class="bloco">Nenhum posto sem movimento ou fechado neste período.</div>';
+    var t=montarRelatorio();
+    if(!t.lin.length) h+='<div class="bloco">Nada para mostrar neste relatório no período escolhido.</div>';
     else{
-      var l=linhasRelatorio();
+      var linha=function(x,tag){return '<tr>'+x.map(function(c,j){
+        var k=t.col[j][1];
+        return '<'+tag+(k!=='t'?' class="n"':j===x.length-1?' class="obs"':'')+'>'+esc(formato(c,k))+'</'+tag+'>';}).join('')+'</tr>';};
       h+='<div class="acoes"><button class="principal" id="csv">Baixar planilha (CSV)</button><button class="contorno" id="imprimir">Imprimir ou salvar em PDF</button></div>'+
-        '<div class="rolagem"><table><thead><tr>'+l[0].map(function(c){return '<th>'+c+'</th>';}).join('')+'</tr></thead><tbody>'+
-        l.slice(1).map(function(x){return '<tr>'+x.map(function(c,i){return '<td'+(i===x.length-1?' class="obs"':'')+'>'+esc(c)+'</td>';}).join('')+'</tr>';}).join('')+'</tbody></table></div>'+
-        (d.tipo==='mes'?'<small>(F) = posto fechado naquele dia.</small>':'');
+        '<small>'+t.lin.length+' linha(s)</small><div class="rolagem"><table><thead><tr>'+t.col.map(function(c){return '<th'+(c[1]!=='t'?' class="n"':'')+'>'+c[0]+'</th>';}).join('')+'</tr></thead><tbody>'+
+        t.lin.map(function(x){return linha(x,'td');}).join('')+'</tbody>'+(t.totais?'<tfoot>'+linha(t.totais,'th')+'</tfoot>':'')+'</table></div>';
+      if(r.tipo==='debito') h+='<small>Mostra o débito registrado em cada visita; um pagamento posterior não baixa o registro antigo.</small>';
     }
   }
   el.innerHTML=cabecalho('Relatórios')+'<main class="largo">'+h+'</main>';
   ligarCabecalho();
-  $('tipoRel').onchange=function(){r.tipo=this.value;abrirRelatorio();};
-  $('refRel').onchange=function(){if(!this.value) return;if(r.tipo==='dia') r.dia=this.value;else r.mes=this.value;abrirRelatorio();};
+  $('tipoRel').onchange=function(){r.tipo=this.value;if(r.dados) telaRelatorio();else abrirRelatorio();};
+  $('periodoRel').onchange=function(){r.periodo=this.value;abrirRelatorio();};
+  [['diaRel','dia'],['mesRel','mes'],['deRel','de'],['ateRel','ate']].forEach(function(x){
+    if($(x[0])) $(x[0]).onchange=function(){if(this.value){r[x[1]]=this.value;abrirRelatorio();}};
+  });
   if($('csv')) $('csv').onclick=baixarCSV;
   if($('imprimir')) $('imprimir').onclick=function(){window.print();};
 }
