@@ -140,6 +140,10 @@ em.selo.falha{background:#FBE3E0;color:#8A1C12}
 @media (max-width:700px){.grade.quatro{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .ligacao{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center;gap:8px}
 @media (max-width:600px){.ligacao{grid-template-columns:minmax(0,1fr)}}
+.totais{list-style:none;margin:8px 0;padding:0}
+.totais li{display:flex;justify-content:space-between;gap:10px;padding:4px 0;border-bottom:1px solid var(--linha)}
+#rota summary{cursor:pointer;font-weight:600;min-height:28px}
+#rota[open]{display:flex;flex-direction:column;gap:8px}
 </style>
 </head>
 <body>
@@ -791,6 +795,7 @@ function salvar(){
 function abrirPainel(){
   S.tela='painel';S.painel=null;S.alertas=null;telaPainel();
   carregarAlertas();
+  carregarRota();
   var dia=S.dia;
   chamar('painel',{token:S.sessao.token,dia:dia}).then(function(l){
     if(dia!==S.dia) return;
@@ -811,13 +816,77 @@ function carregarAlertas(){
     S.alertas={erro:e.message};if(S.tela==='painel') telaPainel();
   });
 }
+var ROTA_SITUACAO={APROVADO:'aprovada, falta entregar',PENDENTE:'aguardando o estoque aprovar',ENTREGUE:'entregue',RECUSADO:'recusada',CANCELADO:'cancelada'};
+function blocoRota(){
+  var r=S.rota;
+  if(!r||r.dia!==S.dia) return '';
+  var d=r.dados;
+  var titulo='Insumos da rota no almoxarifado'+(d&&!d.ligada?' (envio desligado)':'');
+  var h='<details class="bloco" id="rota"'+(r.aberto?' open':'')+'><summary>'+titulo+'</summary>';
+  if(r.erro) h+='<div class="erro" role="alert">'+esc(r.erro)+'</div>';
+  if(!d) return h+'</details>';
+  h+=d.itens.length?'<ul class="totais">'+d.itens.map(function(i){return '<li><span>'+esc(nomeInsumo(i.nome))+(i.ligado?'':' <small>sem material ligado</small>')+'</span><b>'+i.qtd+'</b></li>';}).join('')+'</ul>'
+    :'<p>Nenhum insumo lançado neste dia.</p>';
+  if(d.requisicoes.length) h+=d.requisicoes.map(function(x){return '<div class="aviso">Requisição '+x.numero+': '+esc(ROTA_SITUACAO[x.status]||x.status)+'</div>';}).join('');
+  if(d.ultimo&&d.ultimo.obs) h+='<small>'+esc(d.ultimo.obs)+'</small>';
+  if(d.ultimo&&d.ultimo.status==='FALHOU') h+='<div class="erro">O último envio falhou.</div>';
+  if(d.aviso) h+='<div class="erro">'+esc(d.aviso)+'</div>';
+  if(r.ok) h+='<div class="aviso" role="status">'+esc(r.ok)+'</div>';
+  if(!d.almoxLigado) h+='<small>O almoxarifado ainda não está ligado.</small>';
+  else{
+    h+='<small>'+(d.ligada?'A requisição é criada ou atualizada a cada fechamento de caixa.':'Com o envio desligado, nada vai para o almoxarifado.')+'</small><div class="acoes">';
+    if(d.ligada&&d.podeGerar&&d.itens.length) h+='<button class="contorno" id="gerarRota">Gerar ou atualizar agora</button>';
+    if(d.admin) h+='<button class="contorno" id="chaveRota">'+(d.ligada?'Desligar envio':'Ligar envio')+'</button>';
+    h+='</div>';
+  }
+  return h+'</details>';
+}
+function carregarRota(ok){
+  var dia=S.dia, aberto=S.rota&&S.rota.aberto;
+  S.rota={dia:dia,aberto:aberto,dados:null,ok:ok||''};
+  chamar('rotaDia',{token:S.sessao.token,dia:dia}).then(function(d){
+    if(S.rota.dia!==dia) return;
+    S.rota.dados=d;mostrarRota();
+  },function(e){
+    if(e.codigo==='SESSAO') return sairLocal(e.message);
+    S.rota.erro=e.message;mostrarRota();
+  });
+}
+function mostrarRota(){
+  var caixa=$('caixaRota');
+  if(!caixa||S.tela!=='painel') return;
+  caixa.innerHTML=blocoRota();
+  var det=$('rota');
+  if(!det) return;
+  det.ontoggle=function(){S.rota.aberto=det.open;};
+  var acao=function(botao,nome,dados,texto){
+    if(!$(botao)) return;
+    $(botao).onclick=function(){
+      var b=this;
+      if(b.dataset.certeza!=='1'){b.dataset.certeza='1';b.textContent='Toque de novo para confirmar';return;}
+      b.disabled=true;b.textContent='Aguarde...';
+      chamar(nome,dados).then(function(r){S.rota.aberto=true;carregarRota(texto(r));},function(e){
+        if(e.codigo==='SESSAO') return sairLocal(e.message);
+        S.rota.erro=e.message;mostrarRota();
+      });
+    };
+  };
+  acao('gerarRota','gerarRota',{token:S.sessao.token,dia:S.dia},function(r){
+    if(r.status==='SEM INSUMOS') return 'Nenhum insumo para enviar.';
+    if(r.mudou===false) return 'Nada mudou desde o último envio.';
+    return r.numero?'Requisição '+r.numero+' enviada ao almoxarifado.':'Não foi enviada.';
+  });
+  var ligada=S.rota.dados&&S.rota.dados.ligada;
+  acao('chaveRota','ligarRota',{token:S.sessao.token,ligada:!ligada},function(){return ligada?'Envio desligado.':'Envio ligado.';});
+}
 function telaPainel(){
   var h=blocoAlertas()+'<h2>Lançamentos</h2>'+
     (S.avisoPainel?'<div class="aviso" role="status">'+esc(S.avisoPainel)+'</div>':'')+
-    htmlFiltros(S.painel||[],S.painelSel,sempreVale,'<label>Dia<input type="date" id="dia" value="'+S.dia+'"></label>')+'<div id="lancamentos" style="display:contents"></div>';
+    htmlFiltros(S.painel||[],S.painelSel,sempreVale,'<label>Dia<input type="date" id="dia" value="'+S.dia+'"></label>')+'<div id="caixaRota" style="display:contents"></div><div id="lancamentos" style="display:contents"></div>';
   el.innerHTML=cabecalho('Painel do dia')+'<main class="largo">'+h+'</main>';
   ligarCabecalho();
   desenharLancamentos();
+  mostrarRota();
   ligarFiltros(S.painelSel,sempreVale,desenharLancamentos,telaPainel);
   $('dia').onchange=function(){if(this.value){S.dia=this.value;S.avisoPainel='';abrirPainel();}};
   if($('verRel')) $('verRel').onclick=function(){
@@ -1330,6 +1399,9 @@ function telaLigacao(){
     '<div class="bloco">'+l.itens.map(function(i){
       return '<div class="item ligacao"><div><b>'+esc(i.nome)+'</b> <small>'+esc(i.unidade.toLowerCase())+(i.sugestao?', sugestão a conferir':'')+'</small></div><select data-ligar="'+i.id+'" aria-label="Material de '+esc(i.nome)+'">'+opcao('','Não enviar',i.codigo)+
         l.materiais.map(function(m){return opcao(m.codigo,esc(m.nome+' ('+m.medida+')'),i.codigo);}).join('')+'</select></div>';
+    }).join('')+'</div><h2>Insumos que o motoqueiro digita na rota</h2><div class="bloco">'+l.rota.map(function(i){
+      return '<div class="item ligacao"><div><b>'+esc(nomeInsumo(i.nome))+'</b>'+(i.sugestao?' <small>sugestão a conferir</small>':'')+'</div><select data-rota="'+esc(i.nome)+'" aria-label="Material de '+esc(i.nome)+' na rota">'+opcao('','Não enviar',i.codigo)+
+        l.materiais.map(function(m){return opcao(m.codigo,esc(m.nome+' ('+m.medida+')'),i.codigo);}).join('')+'</select></div>';
     }).join('')+'</div><div class="erro" role="alert" id="erro" hidden></div><button class="principal" id="gravarLigacao">Salvar ligação</button><button class="contorno" id="fecharLigacao">Voltar aos itens</button>';
 }
 function ligarLigacao(){
@@ -1346,11 +1418,17 @@ function ligarLigacao(){
     c.sujoRegra=true;
     c.ligacao.itens.forEach(function(i){if(String(i.id)===s.dataset.ligar){i.codigo=s.value;i.sugestao=false;}});
   };});
+  el.querySelectorAll('[data-rota]').forEach(function(s){s.onchange=function(){
+    c.sujoRegra=true;
+    c.ligacao.rota.forEach(function(i){if(i.nome===s.dataset.rota){i.codigo=s.value;i.sugestao=false;}});
+  };});
   if($('gravarLigacao')) $('gravarLigacao').onclick=function(){
     var b=this, codigos={};
     el.querySelectorAll('[data-ligar]').forEach(function(s){codigos[s.dataset.ligar]=s.value;});
+    var rota={};
+    el.querySelectorAll('[data-rota]').forEach(function(s){rota[s.dataset.rota]=s.value;});
     b.disabled=true;b.textContent='Salvando...';mostrarErro('');
-    chamar('salvarLigacao',{token:S.sessao.token,codigos:codigos}).then(function(){
+    chamar('salvarLigacao',{token:S.sessao.token,codigos:codigos,rota:rota}).then(function(){
       c.ligacao=null;c.sujoRegra=false;abrirCadastros();c.ok='Ligação salva.';
     },function(e){
       if(e.codigo==='SESSAO') return sairLocal(e.message);
