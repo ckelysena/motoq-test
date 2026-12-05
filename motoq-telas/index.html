@@ -134,6 +134,12 @@ em.selo.ok{background:#DDF2E7;color:#0B5737}
 em.selo.falha{background:#FBE3E0;color:#8A1C12}
 .senha{font:700 17px ui-monospace,monospace;letter-spacing:1px}
 @media print{.bloco.nao-imprime,.aviso{display:none}}
+.rotulo{font-size:14px;font-weight:600;color:var(--suave);margin-bottom:5px}
+.grade.quatro{grid-template-columns:repeat(4,minmax(0,1fr));align-items:start}
+.grade.quatro input{min-width:0}
+@media (max-width:700px){.grade.quatro{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.ligacao{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center;gap:8px}
+@media (max-width:600px){.ligacao{grid-template-columns:minmax(0,1fr)}}
 </style>
 </head>
 <body>
@@ -808,8 +814,7 @@ function carregarAlertas(){
 function telaPainel(){
   var h=blocoAlertas()+'<h2>Lançamentos</h2>'+
     (S.avisoPainel?'<div class="aviso" role="status">'+esc(S.avisoPainel)+'</div>':'')+
-    '<div class="grade"><label>Dia<input type="date" id="dia" value="'+S.dia+'"></label></div>'+
-    htmlFiltros(S.painel||[],S.painelSel,sempreVale)+'<div id="lancamentos" style="display:contents"></div>';
+    htmlFiltros(S.painel||[],S.painelSel,sempreVale,'<label>Dia<input type="date" id="dia" value="'+S.dia+'"></label>')+'<div id="lancamentos" style="display:contents"></div>';
   el.innerHTML=cabecalho('Painel do dia')+'<main class="largo">'+h+'</main>';
   ligarCabecalho();
   desenharLancamentos();
@@ -1036,6 +1041,12 @@ function telaConferencia(){
 }
 
 /* ---------- pedidos dos postos ---------- */
+var ALMOX={PENDENTE:'Aguardando separação no almoxarifado',APROVADO:'Aprovado pelo almoxarifado',ENTREGUE:'Entregue pelo almoxarifado',RECUSADO:'Recusado pelo almoxarifado',CANCELADO:'Cancelado no almoxarifado',
+  FALHOU:'Não chegou ao almoxarifado','SEM LIGAÇÃO':'Almoxarifado ainda não ligado','SEM ITENS LIGADOS':'Nenhum item ligado ao almoxarifado'};
+function situacaoAlmox(x){
+  if(!x.almoxStatus) return '';
+  return '<div class="aviso">'+esc(ALMOX[x.almoxStatus]||x.almoxStatus)+(x.almoxNumero!==''?' (requisição '+x.almoxNumero+')':'')+(x.almoxObs?'<br>'+esc(x.almoxObs):'')+'</div>';
+}
 var STATUS={PENDENTE:['Aguardando validação','fila'],VALIDADO:['Validado','ok'],RECUSADO:['Recusado','falha'],CANCELADO:['Cancelado','']};
 function pedidoVazio(){return {dados:null,qtd:{},obs:'',busca:'',ok:'',erro:'',id:null};}
 function falhaDe(e,alvo,redesenhar){
@@ -1133,6 +1144,7 @@ function telaPedir(){
 function linhaPedido(i,status){
   var q=i.qtd+' pedido(s)';
   if(status==='VALIDADO') q+=', '+i.aprovada+' aprovado(s)';
+  if(i.entregue!==''&&i.entregue!==undefined) q+=', '+i.entregue+' entregue(s)';
   var v='';
   if(status==='VALIDADO'&&!i.aprovada) v='não atendido';
   else if(i.tipo==='DOA') v='doação';
@@ -1149,6 +1161,7 @@ function telaMeus(){
     return '<div class="bloco"><h2>Pedido nº '+x.numero+'</h2><div>'+x.quando+' '+selo(x.status)+'</div>'+
       '<div>'+x.itens.map(function(i){return linhaPedido(i,x.status);}).join('')+'</div>'+
       (x.status==='VALIDADO'||x.status==='PENDENTE'?'<div class="total"><span>'+(x.status==='VALIDADO'?'Valor a pagar':'Valor previsto')+'</span><strong>'+reais(x.total)+'</strong></div>':'')+
+      situacaoAlmox(x)+
       (x.obs?'<small>Sua observação: '+esc(x.obs)+'</small>':'')+(x.obsValidacao?'<div class="aviso">Laboratório: '+esc(x.obsValidacao)+'</div>':'')+
       (x.status==='PENDENTE'?'<div class="acoes"><button class="contorno" data-cancelar="'+esc(x.id)+'">Cancelar pedido</button></div>':'')+'</div>';
   }).join('');
@@ -1194,6 +1207,11 @@ function abrirValidar(){
     if(S.tela==='pedidos') telaValidar();
   },function(e){falhaDe(e,v,function(){if(S.tela==='pedidos') telaValidar();});});
 }
+function textoEnvio(r){
+  if(!r||!r.status) return 'nada a enviar.';
+  if(r.status==='PENDENTE') return 'Enviado ao almoxarifado, requisição '+r.numero+'.'+(r.obs?' '+r.obs:'');
+  return (ALMOX[r.status]||r.status)+'.'+(r.obs?' '+r.obs:'');
+}
 function abrirPedidoParaValidar(x){
   S.val.aberto={pedido:x,sujo:false,motivo:'',itens:x.itens.map(function(i){
     var preco=i.preco!==''?i.preco:i.precoAtual;
@@ -1227,11 +1245,23 @@ function telaValidar(){
 function telaPedidoAberto(){
   var v=S.val, a=v.aberto, x=a.pedido;
   var h='<div class="bloco"><div><b>Posto '+x.posto+'</b>'+(x.empresa?' · '+esc(x.empresa):'')+(x.bairro?' · '+esc(x.bairro):'')+'</div><div>Pedido nº '+x.numero+', '+x.quando+' '+selo(x.status)+'</div>'+
-    (x.obs?'<div>Observação do posto: '+esc(x.obs)+'</div>':'')+(x.validadoPor?'<small>Tratado por '+esc(x.validadoPor)+' em '+x.validadoEm+'</small>':'')+(x.obsValidacao?'<div class="aviso">'+esc(x.obsValidacao)+'</div>':'')+'</div>';
+    (x.obs?'<div>Observação do posto: '+esc(x.obs)+'</div>':'')+(x.validadoPor?'<small>Tratado por '+esc(x.validadoPor)+' em '+x.validadoEm+'</small>':'')+(x.obsValidacao?'<div class="aviso">'+esc(x.obsValidacao)+'</div>':'')+situacaoAlmox(x)+'</div>';
   if(a.somenteVer){
     h+='<div class="bloco"><div>'+x.itens.map(function(i){return linhaPedido(i,x.status);}).join('')+'</div>'+(x.status==='VALIDADO'?'<div class="total"><span>Valor a pagar</span><strong>'+reais(x.total)+'</strong></div>':'')+'</div>';
+    var podeEnviar=v.dados&&v.dados.almoxLigado&&x.status==='VALIDADO'&&['','FALHOU','SEM LIGAÇÃO','SEM ITENS LIGADOS'].indexOf(x.almoxStatus)>=0;
+    if(podeEnviar) h+='<div class="erro" role="alert" id="erro" hidden></div><button class="principal" id="enviarAlmox">Enviar ao almoxarifado</button>';
     el.innerHTML=cabecalho('Pedido nº '+x.numero)+'<main>'+h+'</main>';
-    ligarCabecalho();return;
+    ligarCabecalho();
+    if($('enviarAlmox')) $('enviarAlmox').onclick=function(){
+      var b=this;b.disabled=true;b.textContent='Enviando...';mostrarErro('');
+      chamar('enviarAlmox',{token:S.sessao.token,id:x.id}).then(function(r){
+        v.ok='Pedido nº '+x.numero+': '+textoEnvio(r);v.aberto=null;abrirValidar();
+      },function(e){
+        if(e.codigo==='SESSAO') return sairLocal(e.message);
+        b.disabled=false;b.textContent='Enviar ao almoxarifado';mostrarErro(e.message);
+      });
+    };
+    return;
   }
   h+='<div class="bloco">'+a.itens.map(function(i,k){
     var o=x.itens[k];
@@ -1267,8 +1297,8 @@ function telaPedidoAberto(){
   var enviar=function(aprovar,botao,rotulo){
     mostrarErro('');botao.disabled=true;botao.textContent='Salvando...';
     chamar('validarPedido',{token:S.sessao.token,id:x.id,aprovar:aprovar,motivo:a.motivo,
-      itens:a.itens.map(function(i){return {id:i.id,qtd:i.qtd===''?'':Number(i.qtd),tipo:i.tipo,preco:i.preco};})}).then(function(){
-      v.ok='Pedido nº '+x.numero+(aprovar?' validado.':' recusado.');v.aberto=null;abrirValidar();window.scrollTo(0,0);
+      itens:a.itens.map(function(i){return {id:i.id,qtd:i.qtd===''?'':Number(i.qtd),tipo:i.tipo,preco:i.preco};})}).then(function(r){
+      v.ok='Pedido nº '+x.numero+(aprovar?' validado.':' recusado.')+(r&&r.almox?' '+textoEnvio(r.almox):'');v.aberto=null;abrirValidar();window.scrollTo(0,0);
     },function(e){
       if(e.codigo==='SESSAO') return sairLocal(e.message);
       botao.disabled=false;botao.textContent=rotulo;mostrarErro(e.message);
@@ -1286,10 +1316,47 @@ function telaPedidoAberto(){
 /* ---------- cadastro de itens, venda ou doação e logins ---------- */
 function listaItens(d){
   if(!d.temAbasDeItens) return '<div class="aviso">Para usar os pedidos, importe as abas ITENS e POSTO_ITEM na planilha de teste.</div>';
-  return '<div class="acoes"><button class="contorno" id="novo">Novo item</button></div><div class="rolagem"><table><thead><tr><th></th><th>Item</th><th>Unidade</th><th class="n">Preço de venda</th><th>Situação</th></tr></thead><tbody>'+
+  if(S.cad.ligacao) return telaLigacao();
+  return '<div class="acoes"><button class="contorno" id="novo">Novo item</button>'+(d.almoxLigado?'<button class="contorno" id="abrirLigacao">Ligar itens ao almoxarifado</button>':'')+'</div><div class="rolagem"><table><thead><tr><th></th><th>Item</th><th>Unidade</th><th class="n">Preço de venda</th><th>Situação</th></tr></thead><tbody>'+
     d.itens.map(function(i,n){
       return '<tr><td><button class="contorno" data-item="'+n+'">Editar</button></td><td>'+esc(i.nome)+'</td><td>'+esc(i.unidade)+'</td><td class="n">'+(i.preco===''?'sem preço':reais(i.preco))+'</td><td>'+(i.ativo?'Ativo':'Desativado')+'</td></tr>';
     }).join('')+'</tbody></table></div>';
+}
+function telaLigacao(){
+  var l=S.cad.ligacao;
+  if(l==='carregando') return '<div class="bloco">Consultando o almoxarifado...</div>';
+  return '<h2>Item do pedido e material do almoxarifado</h2><small>Confira cada linha. A quantidade pedida vai igual para o almoxarifado. Itens sem material não são enviados.</small>'+
+    (l.semUnidade.length?'<div class="aviso">Postos sem unidade no almoxarifado (crie como "POSTO número - ..."): '+l.semUnidade.join(', ')+'.</div>':'')+
+    '<div class="bloco">'+l.itens.map(function(i){
+      return '<div class="item ligacao"><div><b>'+esc(i.nome)+'</b> <small>'+esc(i.unidade.toLowerCase())+(i.sugestao?', sugestão a conferir':'')+'</small></div><select data-ligar="'+i.id+'" aria-label="Material de '+esc(i.nome)+'">'+opcao('','Não enviar',i.codigo)+
+        l.materiais.map(function(m){return opcao(m.codigo,esc(m.nome+' ('+m.medida+')'),i.codigo);}).join('')+'</select></div>';
+    }).join('')+'</div><div class="erro" role="alert" id="erro" hidden></div><button class="principal" id="gravarLigacao">Salvar ligação</button><button class="contorno" id="fecharLigacao">Voltar aos itens</button>';
+}
+function ligarLigacao(){
+  var c=S.cad;
+  if($('abrirLigacao')) $('abrirLigacao').onclick=function(){
+    c.ligacao='carregando';c.ok='';telaCadastros();
+    chamar('ligacaoAlmox',{token:S.sessao.token}).then(function(d){c.ligacao=d;if(S.tela==='cadastros') telaCadastros();},function(e){
+      if(e.codigo==='SESSAO') return sairLocal(e.message);
+      c.ligacao=null;c.ok=e.message;if(S.tela==='cadastros') telaCadastros();
+    });
+  };
+  if($('fecharLigacao')) $('fecharLigacao').onclick=function(){c.ligacao=null;c.sujoRegra=false;telaCadastros();};
+  el.querySelectorAll('[data-ligar]').forEach(function(s){s.onchange=function(){
+    c.sujoRegra=true;
+    c.ligacao.itens.forEach(function(i){if(String(i.id)===s.dataset.ligar){i.codigo=s.value;i.sugestao=false;}});
+  };});
+  if($('gravarLigacao')) $('gravarLigacao').onclick=function(){
+    var b=this, codigos={};
+    el.querySelectorAll('[data-ligar]').forEach(function(s){codigos[s.dataset.ligar]=s.value;});
+    b.disabled=true;b.textContent='Salvando...';mostrarErro('');
+    chamar('salvarLigacao',{token:S.sessao.token,codigos:codigos}).then(function(){
+      c.ligacao=null;c.sujoRegra=false;abrirCadastros();c.ok='Ligação salva.';
+    },function(e){
+      if(e.codigo==='SESSAO') return sairLocal(e.message);
+      b.disabled=false;b.textContent='Salvar ligação';mostrarErro(e.message);
+    });
+  };
 }
 function formItem(){
   var f=S.cad.form;
@@ -1342,8 +1409,11 @@ function ligarRegras(){
 }
 function blocoLogins(){
   var c=S.cad;
-  var h='<div class="bloco nao-imprime"><h2>Logins dos postos</h2><small>Cria o usuário (posto11, posto12...) de cada posto ativo que ainda não tem. As senhas aparecem uma única vez.</small>'+
-    '<div class="acoes"><button class="contorno" id="criarLogins">Criar logins dos postos</button></div><div id="andamento" role="status"></div></div>';
+  var faltam=c.dados.semLogin;
+  if(!faltam&&!(c.logins&&c.logins.length)) return '';
+  var h=!faltam?'':'<div class="bloco nao-imprime"><h2>'+faltam+' posto(s) sem login</h2><small>Cria o usuário (posto11, posto12...) só de quem ainda não tem. As senhas aparecem uma única vez.</small>'+
+    '<div class="acoes"><button class="contorno" id="criarLogins">Criar logins que faltam</button></div><div id="andamento" role="status"></div></div>';
+  h=h||'';
   if(c.logins&&c.logins.length) h+='<div class="aviso">Imprima ou copie agora. Ao sair desta tela as senhas não aparecem de novo.</div>'+
     '<div class="acoes"><button class="principal" id="imprimirLogins">Imprimir senhas</button><button class="contorno" id="esconderLogins">Já guardei, esconder</button></div>'+
     '<div class="rolagem"><table><thead><tr><th>Posto</th><th>Empresa</th><th>Usuário</th><th>Senha inicial</th></tr></thead><tbody>'+c.logins.map(function(x){
@@ -1378,7 +1448,7 @@ function ligarLogins(){
 var PERFIS={motoqueiro:'Motoqueiro',triagem:'Triagem',escritorio:'Escritório',posto:'Posto'};
 var ABAS_CAD=[['usuarios','Usuários'],['postos','Postos'],['itens','Itens'],['regras','Venda e doação']];
 function abrirCadastros(){
-  S.tela='cadastros';S.cad.form=null;S.cad.dados=null;S.cad.erro='';S.cad.sujoRegra=false;telaCadastros();
+  S.tela='cadastros';S.cad.ligacao=null;S.cad.form=null;S.cad.dados=null;S.cad.erro='';S.cad.sujoRegra=false;telaCadastros();
   chamar('cadastros',{token:S.sessao.token}).then(function(d){
     S.cad.dados=d;if(S.tela==='cadastros') telaCadastros();
   },function(e){
@@ -1417,8 +1487,8 @@ function telaCadastros(){
   }
   el.innerHTML=cabecalho('Cadastros')+'<main class="'+(c.form?'':'largo')+'">'+h+'</main>';
   ligarCabecalho();
-  el.querySelectorAll('[data-aba]').forEach(function(b){b.onclick=function(){c.aba=b.dataset.aba;c.ok='';c.sujoRegra=false;telaCadastros();};});
-  if(!c.form&&d){if(c.aba==='regras') ligarRegras();if(c.aba==='usuarios') ligarLogins();}
+  el.querySelectorAll('[data-aba]').forEach(function(b){b.onclick=function(){c.ligacao=null;c.aba=b.dataset.aba;c.ok='';c.sujoRegra=false;telaCadastros();};});
+  if(!c.form&&d){if(c.aba==='itens') ligarLigacao();if(c.aba==='regras') ligarRegras();if(c.aba==='usuarios') ligarLogins();}
   el.querySelectorAll('[data-item]').forEach(function(b){b.onclick=function(){
     var item=(c.aba==='usuarios'?d.usuarios:c.aba==='itens'?d.itens:d.postos)[Number(b.dataset.item)];
     c.form=JSON.parse(JSON.stringify(item));c.form.novo=false;c.ok='';telaCadastros();window.scrollTo(0,0);
@@ -1670,7 +1740,7 @@ var RELATORIOS={
     return {col:[['Data','t'],['Posto','t'],['Empresa','t'],['Bairro','t'],['Área','t'],['Motoqueiro','t'],['Conferido por','t'],['Conferido em','t'],['Resultado','t']],
       lin:l.map(function(v){return [diaBR(v.dia),v.posto,v.empresa,v.bairro,v.area,v.motoqueiro,v.quem,v.quando,v.diferenca?'Com diferença':'Sem diferença'];})};
   }],
-  cadastro:['Alterações no cadastro dos postos',function(l){
+  cadastro:['Alterações em cadastros e usuários',function(l){
     return {col:[['Alterado em','t'],['Por','t'],['Posto','t'],['Campo','t'],['Antes','t'],['Depois','t']],
       lin:l.map(function(a){
         var v=function(x){return a.campo==='MÉDIA DE FATURAMENTO'&&x!==''?reais(Number(x)):x;};
@@ -1689,21 +1759,21 @@ var RELATORIOS={
   pedLista:['Pedidos dos postos',function(l){
     var vistos={}, lin=[];
     l.forEach(function(v){
-      if(!vistos[v.numero]){vistos[v.numero]=[diaBR(v.dia),v.numero,v.posto,v.empresa,STATUS[v.status][0],0,v.status==='RECUSADO'||v.status==='CANCELADO'?0:v.total,v.quem,v.quando];lin.push(vistos[v.numero]);}
+      if(!vistos[v.numero]){vistos[v.numero]=[diaBR(v.dia),v.numero,v.posto,v.empresa,STATUS[v.status][0],0,v.status==='RECUSADO'||v.status==='CANCELADO'?0:v.total,v.quem,v.quando,v.almox];lin.push(vistos[v.numero]);}
       vistos[v.numero][5]++;
     });
-    return {col:[['Data','t'],['Pedido','t'],['Posto','t'],['Empresa','t'],['Situação','t'],['Itens','n'],['Valor','r'],['Tratado por','t'],['Tratado em','t']],soma:[6],lin:lin};
+    return {col:[['Data','t'],['Pedido','t'],['Posto','t'],['Empresa','t'],['Situação','t'],['Itens','n'],['Valor','r'],['Tratado por','t'],['Tratado em','t'],['Almoxarifado','t']],soma:[6],lin:lin};
   }],
   pedPosto:['Pedidos validados: itens por posto',function(l){
     var g={}, lin=[];
     l.forEach(function(v){
       if(v.status!=='VALIDADO'||!v.aprovada) return;
       var k=v.posto+'|'+v.item+'|'+v.tipo;
-      if(!g[k]){g[k]=[v.posto,v.empresa,v.item,v.tipo==='VENDE'?'Venda':'Doação',0,0,0];lin.push(g[k]);}
-      g[k][4]+=v.qtd;g[k][5]+=v.aprovada;g[k][6]=Math.round((g[k][6]+(v.valor||0))*100)/100;
+      if(!g[k]){g[k]=[v.posto,v.empresa,v.item,v.tipo==='VENDE'?'Venda':'Doação',0,0,0,0];lin.push(g[k]);}
+      g[k][4]+=v.qtd;g[k][5]+=v.aprovada;g[k][6]+=Number(v.entregue)||0;g[k][7]=Math.round((g[k][7]+(v.valor||0))*100)/100;
     });
     lin.sort(function(a,b){return a[0]-b[0]||a[2].localeCompare(b[2]);});
-    return {col:[['Posto','t'],['Empresa','t'],['Item','t'],['Tipo','t'],['Pedido','n'],['Aprovado','n'],['Valor','r']],soma:[6],lin:lin};
+    return {col:[['Posto','t'],['Empresa','t'],['Item','t'],['Tipo','t'],['Pedido','n'],['Aprovado','n'],['Entregue','n'],['Valor','r']],soma:[7],lin:lin};
   }],
   pedItem:['Pedidos validados: total por item',function(l){
     var g={}, lin=[];
@@ -1782,12 +1852,12 @@ function textoFiltros(){
   return FILTROS.filter(function(f){return filtroVale(f[0])&&S.rel.sel[f[0]].length;})
     .map(function(f){return f[1]+': '+S.rel.sel[f[0]].join(', ');}).join('; ');
 }
-function htmlFiltros(lista,sel,vale){
-  return '<div class="grade filtros">'+FILTROS.map(function(f){
+function htmlFiltros(lista,sel,vale,primeiro){
+  return '<div class="grade filtros'+(primeiro?' quatro':'')+'">'+(primeiro||'')+FILTROS.map(function(f){
     var ok=vale(f[0]), opcoes=sel[f[0]].slice();
     lista.forEach(function(v){var x=String(v[f[2]]);if(opcoes.indexOf(x)<0) opcoes.push(x);});
     opcoes.sort(function(a,b){return a.localeCompare(b,'pt-BR',{numeric:true});});
-    return '<div><div>'+f[1]+'</div><details class="filtro" data-filtro="'+f[0]+'"'+(ok&&S.aberto===f[0]?' open':'')+'><summary>'+esc(resumoFiltro(f,sel,vale))+'</summary>'+
+    return '<div><div class="rotulo">'+f[1]+'</div><details class="filtro" data-filtro="'+f[0]+'"'+(ok&&S.aberto===f[0]?' open':'')+'><summary>'+esc(resumoFiltro(f,sel,vale))+'</summary>'+
       (ok?'<div class="itens">'+(opcoes.map(function(x){
         return '<label><input type="checkbox" value="'+esc(x)+'"'+(sel[f[0]].indexOf(x)>=0?' checked':'')+'>'+esc(x)+'</label>';}).join('')||'<small>Sem opções no período.</small>')+'</div>':'')+'</details></div>';
   }).join('')+'</div>'+
