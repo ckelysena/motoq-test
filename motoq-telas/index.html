@@ -1030,7 +1030,7 @@ function telaTriagem(){
   var h='<label>Dia<input type="date" id="diaTri" value="'+t.dia+'"></label>'+(t.ok?'<div class="aviso" role="status">'+esc(t.ok)+'</div>':'');
   if(t.erro) h+='<div class="erro">'+esc(t.erro)+'</div>';
   else if(!t.dados) h+='<div class="bloco">Carregando...</div>';
-  else if(!t.dados.visitas.length) h+='<div class="bloco">Nenhuma visita com requisição ou insumos neste dia.</div>';
+  else if(!t.dados.visitas.length) h+='<div class="bloco">Nenhum posto lançado pelos motoqueiros neste dia.</div>';
   else{
     var faltam=t.dados.visitas.filter(function(v){return !v.conferido;}).length;
     h+='<div><b>'+faltam+'</b> de '+t.dados.visitas.length+' visita(s) aguardando conferência.</div>';
@@ -1046,7 +1046,7 @@ function telaTriagem(){
       }
       var local=[v.empresa,v.bairro].filter(String).join(' — ');
       return titulo+'<div class="parada"><button type="button" data-visita="'+esc(v.id)+'"><span>Posto '+v.posto+(local?'<small class="sub">'+esc(local)+'</small>':'')+
-        '<small class="sub">'+esc(v.motoqueiro)+', '+v.hora+(v.conferido?' · conferido por '+esc(v.conferido.quem):'')+'</small>'+(v.conferido&&v.conferido.outros?'<small class="sub">Outro material: '+esc(v.conferido.outros)+'</small>':'')+'</span>'+
+        '<small class="sub">'+esc(v.motoqueiro)+', '+v.hora+(v.situacao?' · motoqueiro informou: <b>'+esc(v.situacao.toLowerCase())+'</b>':'')+(v.conferido?' · conferido por '+esc(v.conferido.quem):'')+'</small>'+(v.conferido&&v.conferido.outros?'<small class="sub">Outro material: '+esc(v.conferido.outros)+'</small>':'')+'</span>'+
         '<em class="'+(!v.conferido?'fila':dif?'falha':'ok')+'">'+(!v.conferido?'Pendente':dif?'Com diferença':'Conferido')+'</em></button></div>';
     }).join('');
   }
@@ -1066,7 +1066,7 @@ function telaConferencia(){
   var t=S.tri, c=t.visita, v=c.dados;
   var com=c.itens.filter(function(i){return i.moto>0;}), sem=c.itens.filter(function(i){return !i.moto;});
   var h='<div class="bloco"><div><b>Posto '+v.posto+'</b>'+(v.empresa?' · '+esc(v.empresa):'')+(v.bairro?' · '+esc(v.bairro):'')+'</div><div>'+esc(v.motoqueiro)+', área '+v.area+', '+diaBR(t.dados.dia)+' às '+v.hora+'</div>'+
-    '<div>Requisições: <b>'+v.req+'</b></div>'+(v.obsInsumos?'<div>Obs insumos: '+esc(v.obsInsumos)+'</div>':'')+
+    (v.situacao?'<div class="aviso">O motoqueiro informou: <b>'+esc(v.situacao.toLowerCase())+'</b>. Confirme se o posto foi mesmo visitado e salve a conferência.</div>':'')+'<div>Requisições: <b>'+v.req+'</b></div>'+(v.obsInsumos?'<div>Obs insumos: '+esc(v.obsInsumos)+'</div>':'')+
     (v.conferido?'<small>Conferido por '+esc(v.conferido.quem)+' em '+v.conferido.quando+'. Salvar de novo substitui a conferência.</small>':'')+'</div>';
   h+='<div class="bloco"><h2>Deixado pelo motoqueiro</h2>'+(com.length?com.map(function(i){
     var n=esc(nomeInsumo(i.nome)), k=c.itens.indexOf(i);

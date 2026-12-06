@@ -1,5 +1,5 @@
 // Guarda as telas no aparelho para o app abrir sem internet.
-var CACHE = 'motoq-teste-v7';
+var CACHE = 'motoq-teste-v8';
 var ARQUIVOS = ['./', 'index.html', 'config.js', 'manifest.webmanifest', 'icone-192.png', 'icone-512.png', 'icone-apple.png'];
 
 self.addEventListener('install', function (e) {
