@@ -144,6 +144,7 @@ em.selo.falha{background:#FBE3E0;color:#8A1C12}
 .totais li{display:flex;justify-content:space-between;gap:10px;padding:4px 0;border-bottom:1px solid var(--linha)}
 #rota summary{cursor:pointer;font-weight:600;min-height:28px}
 #rota[open]{display:flex;flex-direction:column;gap:8px}
+.justifica{font-size:14px;color:var(--suave);margin:2px 0 6px}
 </style>
 </head>
 <body>
@@ -827,6 +828,7 @@ function blocoRota(){
   if(!d) return h+'</details>';
   h+=d.itens.length?'<ul class="totais">'+d.itens.map(function(i){return '<li><span>'+esc(nomeInsumo(i.nome))+(i.ligado?'':' <small>sem material ligado</small>')+'</span><b>'+i.qtd+'</b></li>';}).join('')+'</ul>'
     :'<p>Nenhum insumo lançado neste dia.</p>';
+  if(d.pedidos.length) h+='<h3>Pedidos dos postos</h3><ul class="totais">'+d.pedidos.map(function(x){return '<li><span>Posto '+x.posto+', '+esc(x.nome)+(x.coberto?' <small>pediu '+x.qtd+', o motoqueiro já pediu '+x.qtdRota+' na rota</small>':'')+'</span><b>'+(x.coberto?'não soma':'+ '+x.qtd)+'</b></li>';}).join('')+'</ul>';
   if(d.requisicoes.length) h+=d.requisicoes.map(function(x){return '<div class="aviso">Requisição '+x.numero+': '+esc(ROTA_SITUACAO[x.status]||x.status)+'</div>';}).join('');
   if(d.ultimo&&d.ultimo.obs) h+='<small>'+esc(d.ultimo.obs)+'</small>';
   if(d.ultimo&&d.ultimo.status==='FALHOU') h+='<div class="erro">O último envio falhou.</div>';
@@ -835,7 +837,7 @@ function blocoRota(){
   if(!d.almoxLigado) h+='<small>O almoxarifado ainda não está ligado.</small>';
   else{
     h+='<small>'+(d.ligada?'A requisição é criada ou atualizada a cada fechamento de caixa.':'Com o envio desligado, nada vai para o almoxarifado.')+'</small><div class="acoes">';
-    if(d.ligada&&d.podeGerar&&d.itens.length) h+='<button class="contorno" id="gerarRota">Gerar ou atualizar agora</button>';
+    if(d.ligada&&d.podeGerar&&(d.itens.length||d.pedidos.length)) h+='<button class="contorno" id="gerarRota">Gerar ou atualizar agora</button>';
     if(d.admin) h+='<button class="contorno" id="chaveRota">'+(d.ligada?'Desligar envio':'Ligar envio')+'</button>';
     h+='</div>';
   }
@@ -1044,7 +1046,7 @@ function telaTriagem(){
       }
       var local=[v.empresa,v.bairro].filter(String).join(' — ');
       return titulo+'<div class="parada"><button type="button" data-visita="'+esc(v.id)+'"><span>Posto '+v.posto+(local?'<small class="sub">'+esc(local)+'</small>':'')+
-        '<small class="sub">'+esc(v.motoqueiro)+', '+v.hora+(v.conferido?' · conferido por '+esc(v.conferido.quem):'')+'</small></span>'+
+        '<small class="sub">'+esc(v.motoqueiro)+', '+v.hora+(v.conferido?' · conferido por '+esc(v.conferido.quem):'')+'</small>'+(v.conferido&&v.conferido.outros?'<small class="sub">Outro material: '+esc(v.conferido.outros)+'</small>':'')+'</span>'+
         '<em class="'+(!v.conferido?'fila':dif?'falha':'ok')+'">'+(!v.conferido?'Pendente':dif?'Com diferença':'Conferido')+'</em></button></div>';
     }).join('');
   }
@@ -1053,7 +1055,7 @@ function telaTriagem(){
   $('diaTri').onchange=function(){if(this.value){t.dia=this.value;t.ok='';abrirTriagem();}};
   el.querySelectorAll('[data-visita]').forEach(function(b){b.onclick=function(){
     var v=t.dados.visitas.filter(function(x){return x.id===b.dataset.visita;})[0];
-    t.visita={dados:v,sujo:false,itens:v.itens.map(function(i){
+    t.visita={dados:v,sujo:false,outros:v.conferido?v.conferido.outros||'':'',itens:v.itens.map(function(i){
       var feito=i.triagem!=='';
       return {nome:i.nome,moto:i.moto,estado:!feito?'':i.triagem===i.moto?'certo':'errado',valor:feito&&(i.triagem!==i.moto||!i.moto)?String(i.triagem):''};
     })};
@@ -1076,6 +1078,7 @@ function telaConferencia(){
   if(sem.length) h+='<div class="bloco"><h2>Chegou algo que ele não informou?</h2><small>Preencha só o que tiver chegado.</small><div class="grade">'+sem.map(function(i){
     return '<label>'+esc(nomeInsumo(i.nome))+'<input inputmode="numeric" data-valor="'+c.itens.indexOf(i)+'" value="'+esc(i.valor)+'" placeholder="0" autocomplete="off"></label>';
   }).join('')+'</div></div>';
+  h+='<div class="bloco"><label>Outro material que chegou e não está na lista<textarea id="outrosTri" rows="3" maxlength="300" placeholder="Ex.: 2 frascos de hemocultura">'+esc(c.outros||'')+'</textarea></label></div>';
   h+='<div class="erro" role="alert" id="erro" hidden></div><button class="principal" id="gravarTri">Salvar conferência</button>';
   el.innerHTML=cabecalho('Conferir posto '+v.posto)+'<main>'+h+'</main>';
   ligarCabecalho();
@@ -1090,6 +1093,7 @@ function telaConferencia(){
   el.querySelectorAll('[data-valor]').forEach(function(i){i.oninput=function(){
     i.value=i.value.replace(/\D/g,'').slice(0,4);c.itens[Number(i.dataset.valor)].valor=i.value;c.sujo=true;
   };});
+  $('outrosTri').oninput=function(){c.outros=this.value;c.sujo=true;};
   $('gravarTri').onclick=function(){
     var botao=this, itens={}, falta=[];
     c.itens.forEach(function(i){
@@ -1100,7 +1104,7 @@ function telaConferencia(){
     });
     if(falta.length) return mostrarErro('Confira ou informe a quantidade correta de: '+falta.join(', ')+'.');
     mostrarErro('');botao.disabled=true;botao.textContent='Salvando...';
-    chamar('conferir',{token:S.sessao.token,id:v.id,itens:itens}).then(function(){
+    chamar('conferir',{token:S.sessao.token,id:v.id,itens:itens,outros:c.outros||''}).then(function(){
       t.ok='Conferência do posto '+v.posto+' salva.';t.visita=null;abrirTriagem();window.scrollTo(0,0);
     },function(e){
       if(e.codigo==='SESSAO') return sairLocal(e.message);
@@ -1111,7 +1115,7 @@ function telaConferencia(){
 
 /* ---------- pedidos dos postos ---------- */
 var ALMOX={PENDENTE:'Aguardando separação no almoxarifado',APROVADO:'Aprovado pelo almoxarifado',ENTREGUE:'Entregue pelo almoxarifado',RECUSADO:'Recusado pelo almoxarifado',CANCELADO:'Cancelado no almoxarifado',
-  FALHOU:'Não chegou ao almoxarifado','SEM LIGAÇÃO':'Almoxarifado ainda não ligado','SEM ITENS LIGADOS':'Nenhum item ligado ao almoxarifado'};
+  FALHOU:'Não chegou ao almoxarifado','NA ROTA':'Tratado junto com a rota','SEM LIGAÇÃO':'Almoxarifado ainda não ligado','SEM ITENS LIGADOS':'Nenhum item ligado ao almoxarifado'};
 function situacaoAlmox(x){
   if(!x.almoxStatus) return '';
   return '<div class="aviso">'+esc(ALMOX[x.almoxStatus]||x.almoxStatus)+(x.almoxNumero!==''?' (requisição '+x.almoxNumero+')':'')+(x.almoxObs?'<br>'+esc(x.almoxObs):'')+'</div>';
@@ -1211,6 +1215,7 @@ function telaPedir(){
   atualizar();filtrarItens();
 }
 function linhaPedido(i,status){
+  var justifica=i.rotaTexto?'<div class="'+(i.coberto?'aviso':'justifica')+'">'+(i.coberto?'<b>'+esc(i.nome)+':</b> ':'')+esc(i.rotaTexto)+'</div>':'';
   var q=i.qtd+' pedido(s)';
   if(status==='VALIDADO') q+=', '+i.aprovada+' aprovado(s)';
   if(i.entregue!==''&&i.entregue!==undefined) q+=', '+i.entregue+' entregue(s)';
@@ -1219,7 +1224,7 @@ function linhaPedido(i,status){
   else if(i.tipo==='DOA') v='doação';
   else if(i.valor!=='') v=reais(i.valor);
   else if(status==='PENDENTE') v='a definir';
-  return '<div class="item"><div><b>'+esc(i.nome)+'</b></div><div>'+q+(v?' · '+v:'')+'</div></div>';
+  return '<div class="item"><div><b>'+esc(i.nome)+'</b></div><div>'+q+(v?' · '+v:'')+'</div></div>'+justifica;
 }
 function telaMeus(){
   var p=S.ped, h=p.ok?'<div class="aviso" role="status">'+esc(p.ok)+'</div>':'';
@@ -1367,7 +1372,8 @@ function telaPedidoAberto(){
     mostrarErro('');botao.disabled=true;botao.textContent='Salvando...';
     chamar('validarPedido',{token:S.sessao.token,id:x.id,aprovar:aprovar,motivo:a.motivo,
       itens:a.itens.map(function(i){return {id:i.id,qtd:i.qtd===''?'':Number(i.qtd),tipo:i.tipo,preco:i.preco};})}).then(function(r){
-      v.ok='Pedido nº '+x.numero+(aprovar?' validado.':' recusado.')+(r&&r.almox?' '+textoEnvio(r.almox):'');v.aberto=null;abrirValidar();window.scrollTo(0,0);
+      v.ok='Pedido nº '+x.numero+(aprovar?' validado.':' recusado.')+(r&&r.almox?' '+textoEnvio(r.almox):'')+
+        (r&&r.atendidosPelaRota&&r.atendidosPelaRota.length?' Atenção: o motoqueiro já pediu na rota, não vai por este pedido: '+r.atendidosPelaRota.join(', ')+'.':'');v.aberto=null;abrirValidar();window.scrollTo(0,0);
     },function(e){
       if(e.codigo==='SESSAO') return sairLocal(e.message);
       botao.disabled=false;botao.textContent=rotulo;mostrarErro(e.message);
@@ -1815,8 +1821,8 @@ var RELATORIOS={
       lin:l.map(function(v){return [diaBR(v.dia),v.posto,v.area,v.motoqueiro,nomeInsumo(v.insumo),v.deixou,v.veio,v.deixou-v.veio,v.quem];})};
   }],
   triConferencias:['Triagem: quem conferiu cada visita',function(l){
-    return {col:[['Data','t'],['Posto','t'],['Empresa','t'],['Bairro','t'],['Área','t'],['Motoqueiro','t'],['Conferido por','t'],['Conferido em','t'],['Resultado','t']],
-      lin:l.map(function(v){return [diaBR(v.dia),v.posto,v.empresa,v.bairro,v.area,v.motoqueiro,v.quem,v.quando,v.diferenca?'Com diferença':'Sem diferença'];})};
+    return {col:[['Data','t'],['Posto','t'],['Empresa','t'],['Bairro','t'],['Área','t'],['Motoqueiro','t'],['Conferido por','t'],['Conferido em','t'],['Resultado','t'],['Outro material','t']],
+      lin:l.map(function(v){return [diaBR(v.dia),v.posto,v.empresa,v.bairro,v.area,v.motoqueiro,v.quem,v.quando,v.diferenca?'Com diferença':'Sem diferença',v.outros||''];})};
   }],
   cadastro:['Alterações em cadastros e usuários',function(l){
     return {col:[['Alterado em','t'],['Por','t'],['Posto','t'],['Campo','t'],['Antes','t'],['Depois','t']],
@@ -1837,10 +1843,11 @@ var RELATORIOS={
   pedLista:['Pedidos dos postos',function(l){
     var vistos={}, lin=[];
     l.forEach(function(v){
-      if(!vistos[v.numero]){vistos[v.numero]=[diaBR(v.dia),v.numero,v.posto,v.empresa,STATUS[v.status][0],0,v.status==='RECUSADO'||v.status==='CANCELADO'?0:v.total,v.quem,v.quando,v.almox];lin.push(vistos[v.numero]);}
+      if(!vistos[v.numero]){vistos[v.numero]=[diaBR(v.dia),v.numero,v.posto,v.empresa,STATUS[v.status][0],0,v.status==='RECUSADO'||v.status==='CANCELADO'?0:v.total,v.quem,v.quando,v.almox,''];lin.push(vistos[v.numero]);}
       vistos[v.numero][5]++;
+      if(v.justificativa) vistos[v.numero][10]+=(vistos[v.numero][10]?' ':'')+v.item+': '+v.justificativa;
     });
-    return {col:[['Data','t'],['Pedido','t'],['Posto','t'],['Empresa','t'],['Situação','t'],['Itens','n'],['Valor','r'],['Tratado por','t'],['Tratado em','t'],['Almoxarifado','t']],soma:[6],lin:lin};
+    return {col:[['Data','t'],['Pedido','t'],['Posto','t'],['Empresa','t'],['Situação','t'],['Itens','n'],['Valor','r'],['Tratado por','t'],['Tratado em','t'],['Almoxarifado','t'],['Justificativa da rota','t']],soma:[6],lin:lin};
   }],
   pedPosto:['Pedidos validados: itens por posto',function(l){
     var g={}, lin=[];
